@@ -1,6 +1,6 @@
 // 오프라인 실행용: 앱 파일을 휴대폰에 저장해 두고 인터넷 없이도 연다.
 // 앱을 고친 뒤에는 CACHE 이름의 버전을 올려야 휴대폰이 새 파일을 받는다.
-const CACHE = 'myweb-1.0.0';
+const CACHE = 'myweb-2.0.0';
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
