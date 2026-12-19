@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>내 브라우저</title>
+<meta name="description" content="휴대폰 홈 화면에 두고 쓰는 나만의 시작 페이지. 여러 검색 엔진으로 검색하고, 즐겨찾기·탭 보관함·방문 기록을 관리하며, 다크 모드와 강조색을 고를 수 있다.">
+<meta name="claude:search" content="휴대폰용 나만의 웹브라우저 시작 페이지로 네이버·구글·다음·유튜브·나무위키·파파고·영어/일본어 사전 검색, 주소 바로 이동, 느낌표 단축키 검색, 그룹별 즐겨찾기, 나중에 볼 페이지를 모아 두는 탭 보관함, 날짜별 방문 기록, 다크 모드와 강조색 테마, 영어·일본어 단어 앱 바로가기가 있다. 홈 화면에 추가해 쓰며 공유하기로 페이지를 받을 수 있다. 시작 화면, 스타트 페이지, 북마크 앱이라고도 부른다.">
+<meta name="theme-color" content="#ffe14d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="내 브라우저">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="main"><p style="padding:40px 0;text-align:center">시작 페이지를 여는 중…</p></main>
+<nav id="tabs" aria-label="주요 메뉴"></nav>
+<div id="ovl" class="hide"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+<script>
+// 오프라인 실행 준비
+if ('serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
+  const had = !!navigator.serviceWorker.controller; // 처음 설치할 때는 알리지 않음
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => {
+    r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'activated' && had) toast('새 버전을 받았어요. 앱을 다시 열면 적용돼요.'); }); });
+  }).catch(() => { }));
+}
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
+</script>
+</body>
+</html>
