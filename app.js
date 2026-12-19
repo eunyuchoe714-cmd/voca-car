@@ -155,9 +155,10 @@ function renderTabs() {
 function scopeCard() {
   const sc = S.scope, n = scopeList().length;
   const days = sc.mode === 'day'
-    ? `<div class="days">${DAYS.map(d => { const dw = dayWords(d), m = dw.filter(w => status(w) === 'master').length; return `<button data-a="day" data-x="${d}" class="${sc.days.includes(d) ? 'on' : ''}" aria-pressed="${sc.days.includes(d)}">DAY ${pad(d)}<small>암기 ${m}/40</small></button>`; }).join('')}</div>
+    ? `<div class="seg dgsel">${DAY_GROUPS.map(([a, b]) => { const ds = DAYS.filter(d => d >= a && d <= b), all = ds.every(d => sc.days.includes(d)); return `<button data-a="dayg" data-x="${a}-${b}" class="${all ? 'on' : ''}" aria-pressed="${all}">${pad(a)}–${pad(b)}</button>`; }).join('')}</div>
+      ${DAY_GROUPS.map(([a, b]) => `<p class="dgh">DAY ${pad(a)}–${pad(b)}</p><div class="days">${DAYS.filter(d => d >= a && d <= b).map(d => { const dw = dayWords(d), m = dw.filter(w => status(w) === 'master').length; return `<button data-a="day" data-x="${d}" class="${sc.days.includes(d) ? 'on' : ''}" aria-pressed="${sc.days.includes(d)}">DAY ${pad(d)}<small>${m}/${dw.length}</small></button>`; }).join('')}</div>`).join('')}
       <div class="row" style="margin-top:8px"><button class="btn ghost" data-a="dayall">전체 선택</button><button class="btn ghost" data-a="daynone">선택 해제</button></div>`
-    : `<div class="grid2"><div class="field"><label for="sfrom">시작 번호</label><input id="sfrom" type="number" inputmode="numeric" min="41" max="400" value="${sc.from}" data-k="scope.from" data-num="1"></div><div class="field"><label for="sto">끝 번호</label><input id="sto" type="number" inputmode="numeric" min="41" max="400" value="${sc.to}" data-k="scope.to" data-num="1"></div></div><p class="note">0041 ~ 0400 사이 번호를 넣으세요.</p>`;
+    : `<div class="grid2"><div class="field"><label for="sfrom">시작 번호</label><input id="sfrom" type="number" inputmode="numeric" min="${NMIN}" max="${NMAX}" value="${sc.from}" data-k="scope.from" data-num="1"></div><div class="field"><label for="sto">끝 번호</label><input id="sto" type="number" inputmode="numeric" min="${NMIN}" max="${NMAX}" value="${sc.to}" data-k="scope.to" data-num="1"></div></div><p class="note">${W[0].id} ~ ${W[W.length - 1].id} 사이 번호를 넣으세요.</p>`;
   return `<details class="scope" id="scope" ${V.scopeOpen ? 'open' : ''}><summary>${ic('target')}<span class="lbl">${esc(scopeLabel())}</span><span class="cnt">${n}단어</span></summary>
   ${field('범위 고르는 방법', segBtns('scope.mode', [['day', 'DAY 선택'], ['range', '번호 범위']]))}
   ${days}
@@ -215,15 +216,23 @@ SCR.home = () => {
     <button class="tile" data-a="go" data-x="test"><b>${S.tests.length}</b><span>본 시험</span></button>
   </div>
   ${sec('DAY별 암기율', '눌러서 바로 학습')}
-  <div class="card">${DAYS.map(d => dayRow(d)).join('')}
+  <div class="card">${dayBlock()}
     <div class="legend" style="margin-top:8px"><span style="--c:var(--ok)">암기 완료</span><span style="--c:var(--blue)">복습</span><span style="--c:var(--bad)">학습 중</span></div></div>
   ${sec('최근 5주', '진할수록 많이 공부한 날')}
   <div class="card"><div class="heat">${heat.join('')}</div></div>`;
 };
 function dayRow(d) {
-  const dw = dayWords(d), c = { master: 0, review: 0, learn: 0 };
+  const dw = dayWords(d), N = dw.length || 1, c = { master: 0, review: 0, learn: 0 };
   dw.forEach(w => { const s = status(w); if (c[s] !== undefined) c[s]++; });
-  return `<button class="brow" style="width:100%;background:none;border:0;padding:4px 0;text-align:start" data-a="dayStudy" data-x="${d}"><span class="b">DAY ${pad(d)}</span><span class="bar"><i style="width:${c.master / 40 * 100}%;background:var(--ok)"></i><i style="width:${c.review / 40 * 100}%;background:var(--blue)"></i><i style="width:${c.learn / 40 * 100}%;background:var(--bad)"></i></span><b>${Math.round(c.master / 40 * 100)}%</b></button>`;
+  return `<button class="brow" style="width:100%;background:none;border:0;padding:4px 0;text-align:start" data-a="dayStudy" data-x="${d}"><span class="b">DAY ${pad(d)}</span><span class="bar"><i style="width:${c.master / N * 100}%;background:var(--ok)"></i><i style="width:${c.review / N * 100}%;background:var(--blue)"></i><i style="width:${c.learn / N * 100}%;background:var(--bad)"></i></span><b>${Math.round(c.master / N * 100)}%</b></button>`;
+}
+// DAY 묶음별로 접었다 펼 수 있는 암기율 목록 (지금 범위가 들어 있는 묶음만 펼침)
+function dayBlock() {
+  const cur = (S.scope.mode === 'day' && S.scope.days[0]) || (MAP[String(S.scope.from).padStart(4, '0')] || W[0]).day;
+  return DAY_GROUPS.map(([a, b]) => {
+    const ws = W.filter(w => w.day >= a && w.day <= b), m = ws.filter(w => status(w) === 'master').length, st = ws.filter(w => status(w) !== 'new').length;
+    return `<details class="dgrp" ${cur >= a && cur <= b ? 'open' : ''}><summary><b>DAY ${pad(a)}–${pad(b)}</b><span class="sp"></span><span class="mut sm">학습 ${st} · 암기 ${m} / ${ws.length}</span></summary>${DAYS.filter(d => d >= a && d <= b).map(dayRow).join('')}</details>`;
+  }).join('');
 }
 
 SCR.study = () => `${scopeCard()}
@@ -407,6 +416,7 @@ function wordSheet(w) {
   <div class="row"><button class="btn" data-a="say" data-x="${w.id}">${ic('vol')} 발음</button><button class="btn" data-a="sayko" data-x="${w.id}">뜻 듣기</button><button class="btn" data-a="spell" data-x="${w.id}">${ic('type')} 철자 읽기</button></div>
   <div class="mean" style="font-size:18px;margin:14px 0 6px;line-height:1.65">${mHTML(w)}</div>
   <p class="mut sm">품사: ${w.pos.map(p => POSL[p]).join(' · ')} · 뜻 ${w.nsense}개</p>
+  ${w.guess ? `<p class="note" style="margin-top:6px">사진에서 글자가 잘려 일부 뜻을 추정해 채운 단어예요. 단어장과 한 번 대조해 보세요.</p>` : ''}
   <div class="card" style="margin-top:12px">
     <div class="row">${stBadge(w)}<span class="sm b">숙련도 ${s.b} / 5</span></div>
     <div class="bar" style="margin:8px 0"><i style="width:${s.b * 20}%;background:var(--blue)"></i></div>
@@ -871,13 +881,13 @@ SCR.stats = () => {
   const hard = W.filter(w => ws0(w).x > 0).sort((a, b) => ws0(b).x - ws0(a).x || ws0(a).c - ws0(b).c).slice(0, 10);
   const tl = S.log[dkey(t)] || {};
   const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
-  return `<div class="grid2">${tile(learned + '<span class="mut" style="font-size:15px"> / 360</span>', '학습한 단어')}${tile(q ? Math.round(c / q * 100) + '%' : '-', `전체 정답률 (${c}/${q})`)}${tile(streak() + '일', '연속 학습일')}${tile(Math.floor(ms / 3600000) + '시간 ' + Math.floor(ms % 3600000 / 60000) + '분', '누적 학습 시간')}${tile((tl.q || 0) + '문제', '오늘 푼 문제')}${tile('Lv.' + lv.lv, `경험치 ${lv.xp}XP`)}</div>
+  return `<div class="grid2">${tile(learned + '<span class="mut" style="font-size:15px"> / ' + W.length + '</span>', '학습한 단어')}${tile(q ? Math.round(c / q * 100) + '%' : '-', `전체 정답률 (${c}/${q})`)}${tile(streak() + '일', '연속 학습일')}${tile(Math.floor(ms / 3600000) + '시간 ' + Math.floor(ms % 3600000 / 60000) + '분', '누적 학습 시간')}${tile((tl.q || 0) + '문제', '오늘 푼 문제')}${tile('Lv.' + lv.lv, `경험치 ${lv.xp}XP`)}</div>
   ${sec('최근 14일 학습량')}
   <div class="card"><div class="cols">${days.map(([n, a]) => `<div class="${n === t ? 'td' : ''}"><span>${a || ''}</span><i style="height:${a / mx * 90}%"></i><span>${dlabel(n).split('/')[1]}</span></div>`).join('')}</div></div>
   ${sec('암기 상태')}
-  <div class="card"><div class="bar" style="height:16px">${['master', 'review', 'learn'].map(k => `<i style="width:${cnt[k] / 3.6}%;background:var(--${k === 'master' ? 'ok' : k === 'review' ? 'blue' : 'bad'})"></i>`).join('')}</div>
+  <div class="card"><div class="bar" style="height:16px">${['master', 'review', 'learn'].map(k => `<i style="width:${cnt[k] / W.length * 100}%;background:var(--${k === 'master' ? 'ok' : k === 'review' ? 'blue' : 'bad'})"></i>`).join('')}</div>
   <div class="legend" style="margin-top:8px"><span style="--c:var(--ok)">암기 완료 ${cnt.master}</span><span style="--c:var(--blue)">복습 ${cnt.review}</span><span style="--c:var(--bad)">학습 중 ${cnt.learn}</span><span style="--c:var(--card2)">새 단어 ${cnt.new}</span></div></div>
-  ${sec('DAY별 암기율')}<div class="card">${DAYS.map(dayRow).join('')}</div>
+  ${sec('DAY별 암기율')}<div class="card">${dayBlock()}</div>
   ${sec('기록')}
   <div class="grid2">${tile(S.rec.combo, '최고 콤보')}${tile(S.rec.speed + '개', '60초 스피드 최고')}${tile(S.rec.surv + '개', '서바이벌 최고')}${tile(S.rec.match ? (S.rec.match / 1000).toFixed(1) + '초' : '-', '짝 맞추기 최단')}${tile(S.rec.listen + '개', '누적 들은 단어')}${tile(S.rec.grads + '개', '오답노트 졸업')}</div>
   ${sec('가장 많이 틀린 단어 TOP 10')}
@@ -971,7 +981,8 @@ AFTER.feats = () => {
 };
 SCR.about = () => `<div class="card"><h2>차에서 단어</h2><p class="mut" style="margin-top:4px">버전 ${VERSION}</p>
   <div class="stack sm" style="margin-top:12px">
-  <p>단어: ${W.length}개 · No.0041 ~ 0400 · DAY 02 ~ DAY 10 (DAY마다 40개)</p>
+  <p>단어: ${W.length}개 · No.${W[0].id} ~ ${W[W.length - 1].id} · DAY ${pad(DAYS[0])} ~ DAY ${pad(DAYS[DAYS.length - 1])} (DAY 02~15는 40개, 16~35는 30개, 36~40은 20개)</p>
+  <p>사진에서 글자가 잘려 일부 뜻을 추정해 채운 단어: ${W.filter(w => w.guess).length}개 (단어 화면에 표시)</p>
   <p>헷갈리는 단어 묶음: ${CONF.length}개 · 업적: ${BADGES.length}개 · 기능: 200가지</p>
   <p>저장된 학습 데이터: ${(JSON.stringify(S).length / 1024).toFixed(1)}KB · 학습 기록 ${Object.keys(S.w).length}단어 · 시험 ${S.tests.length}회</p>
   <p>처음 사용: ${new Date(S.created || Date.now()).toLocaleDateString('ko-KR')}</p>
@@ -1004,7 +1015,7 @@ SCR.ideas = () => {
 
 /* ===== 첫 실행 안내 ===== */
 const ONB = [
-  ['반가워요!', 'DAY 02 ~ DAY 10의 360단어를 휴대폰으로 학습하고 시험 보는 앱이에요. 아래 탭에서 홈 · 학습 · 시험 · 듣기 · 더보기로 이동해요.'],
+  ['반가워요!', `DAY 02 ~ DAY 40의 ${W.length}단어를 휴대폰으로 학습하고 시험 보는 앱이에요. 아래 탭에서 홈 · 학습 · 시험 · 듣기 · 더보기로 이동해요.`],
   ['범위부터 고르세요', '학습·시험·듣기 화면 맨 위 노란 숫자가 있는 상자를 누르면 DAY를 여러 개 골라 묶을 수 있어요.'],
   ['차에서는 듣기 탭', '시작만 눌러 두면 영어 → 뜻을 계속 읽어 줘요. 운전 중에는 화면을 만지지 마세요!']
 ];
@@ -1038,6 +1049,7 @@ const ACT = {
   day: (x) => { const d = +x, a = S.scope.days; S.scope.days = a.includes(d) ? a.filter(v => v !== d) : [...a, d].sort((p, q) => p - q); save(); rerender(); },
   dayall: () => { S.scope.days = [...DAYS]; save(); rerender(); },
   daynone: () => { S.scope.days = []; save(); rerender(); },
+  dayg: (x) => { const [a, b] = x.split('-').map(Number), ds = DAYS.filter(d => d >= a && d <= b), all = ds.every(d => S.scope.days.includes(d)); S.scope.days = all ? S.scope.days.filter(d => !ds.includes(d)) : [...new Set([...S.scope.days, ...ds])].sort((p, q) => p - q); save(); rerender(); },
   dayStudy: (x) => { S.scope = { ...S.scope, mode: 'day', days: [+x], filter: 'all' }; V.scopeOpen = false; save(); go('study'); toast(`DAY ${pad(x)}로 범위를 바꿨어요`); },
   presetSave: async () => { const n = await ask('이 범위를 어떤 이름으로 저장할까요?', { input: scopeLabel(), ok: '저장' }); if (n) { S.presets.push({ name: n.slice(0, 20), sc: JSON.parse(JSON.stringify(S.scope)) }); save(); rerender(); toast('범위를 저장했어요'); } },
   presetLoad: (x) => { const p = S.presets[+x]; if (!p) return; S.scope = { ...S.scope, ...JSON.parse(JSON.stringify(p.sc)) }; save(); rerender(); toast(`'${p.name}' 범위를 불러왔어요`); },
@@ -1161,7 +1173,7 @@ document.addEventListener('change', e => {
   if (!el.dataset.k || el.id === 'memo') return;
   let v = el.type === 'checkbox' ? el.checked : el.value;
   if (el.type === 'range' || el.dataset.num) v = +v;
-  if (el.dataset.num && (isNaN(v) || v < 41 || v > 400)) { v = Math.min(400, Math.max(41, v || 41)); }
+  if (el.dataset.num && (isNaN(v) || v < NMIN || v > NMAX)) { v = Math.min(NMAX, Math.max(NMIN, v || NMIN)); }
   setK(el.dataset.k, v);
 });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'af') submitAns(); });

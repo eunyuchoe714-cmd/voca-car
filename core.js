@@ -9,9 +9,12 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const pad = n => String(n).padStart(2, '0');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CIRC = '①②③④⑤⑥⑦⑧';
-const POSL = { 동: '동사', 명: '명사', 형: '형용사', 부: '부사', 전: '전치사' };
-const DAYS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
-const VERSION = '1.1.0';
+const POSL = { 동: '동사', 명: '명사', 형: '형용사', 부: '부사', 전: '전치사', 접: '접속사' };
+const DAYS = Array.from({ length: 39 }, (_, i) => i + 2); // DAY 02 ~ DAY 40
+const DAY_GROUPS = [[2, 10], [11, 20], [21, 30], [31, 40]];
+// DAY 01~15는 40개씩(~0600), DAY 16~35는 30개씩(~1200), DAY 36~40은 20개씩(~1300)
+const dayOf = n => n <= 600 ? Math.floor((n - 1) / 40) + 1 : n <= 1200 ? 16 + Math.floor((n - 601) / 30) : 36 + Math.floor((n - 1201) / 20);
+const VERSION = '1.2.0';
 
 /* ===== 뜻 분석 ===== */
 const stripParen = s => s.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
@@ -30,9 +33,9 @@ function expandBr(p) {
   return [...outs].flatMap(expandBr);
 }
 const W = WORD_DATA.trim().split('\n').map(line => {
-  const [id, en, ko] = line.split('|').map(s => s.trim());
+  const [id, en, ko, flag] = line.split('|').map(s => s.trim());
   const groups = ko.split(' / ').map(g => {
-    const m = g.match(/^(동|명|형|부|전)\s+(.*)$/);
+    const m = g.match(/^(동|명|형|부|전|접)\s+(.*)$/);
     const body = m ? m[2] : g;
     return { pos: m ? m[1] : '', senses: body.split(/\s*\d+\.\s*/).map(s => s.trim()).filter(Boolean) };
   });
@@ -42,6 +45,8 @@ const W = WORD_DATA.trim().split('\n').map(line => {
     expandBr(c).forEach(x => {
       const n = norm(x); if (!n) return;
       ans.add(n); pieces.push(x.trim());
+      // "~을 경유해서" → "경유해서"도 정답
+      if (/^~/.test(x.trim())) { const n2 = norm(x.trim().replace(/^~\s*(을|를|이|가|에게|에|의|와|과|으로|로)?\s*/, '')); if (n2.length >= 2) ans.add(n2); }
       const st = n.replace(/(하다|되다|시키다|적인|의|한)$/, '');
       if (st.length >= 2 && st !== n) stems.add(st);
     });
@@ -49,10 +54,11 @@ const W = WORD_DATA.trim().split('\n').map(line => {
   const say = groups.map(g => g.senses.map(s => stripParen(s).replace(/\[[^\]]*\]/g, '').replace(/~\s*/g, '').trim()).join(', ')).join('. ');
   const short = stripParen(groups[0].senses[0].split(',')[0]).replace(/\[[^\]]*\]/g, '').trim();
   const n = +id;
-  return { id, n, en, ko, day: Math.floor((n - 1) / 40) + 1, groups, pos: groups.map(g => g.pos), ans, stems, pieces, say, short, nsense: groups.reduce((a, g) => a + g.senses.length, 0) };
+  return { id, n, en, ko, day: dayOf(n), guess: flag === '*', groups, pos: groups.map(g => g.pos), ans, stems, pieces, say, short, nsense: groups.reduce((a, g) => a + g.senses.length, 0) };
 });
 const MAP = Object.fromEntries(W.map(w => [w.id, w]));
 const BYEN = Object.fromEntries(W.map(w => [w.en, w]));
+const NMIN = W[0].n, NMAX = W[W.length - 1].n;
 const dayWords = d => W.filter(w => w.day === d);
 const overlap = (a, b) => { for (const x of a.ans) if (x.length >= 2 && b.ans.has(x)) return true; return false; };
 
@@ -77,7 +83,29 @@ const CONF = [
   ['disclose', 'expose', 'reveal'], ['thrive', 'flourish'], ['discard', 'abandon'], ['domain', 'realm', 'sector'],
   ['clue', 'cue'], ['primary', 'secondary'], ['ordinary', 'typical'], ['imaginary', 'virtual'], ['approve', 'disprove'],
   ['explode', 'exploit'], ['elect', 'neglect'], ['diminish', 'impair', 'undermine'], ['spill', 'split'],
-  ['nominate', 'designate'], ['grasp', 'grab'], ['revise', 'amend'], ['acquire', 'accomplish'], ['soar', 'swell']
+  ['nominate', 'designate'], ['grasp', 'grab'], ['revise', 'amend'], ['acquire', 'accomplish'], ['soar', 'swell'],
+  ['confident', 'confidential'], ['lie', 'lay'], ['considerable', 'considerate'], ['successful', 'successive'], ['comparative', 'comparable'],
+  ['popularity', 'population'], ['construct', 'instruct'], ['prohibit', 'forbid', 'inhibit'], ['geography', 'geology', 'geometry'], ['contrast', 'contrary'],
+  ['assure', 'ensure', 'insure'], ['presume', 'resume', 'assume', 'consume'], ['attract', 'distract', 'abstract', 'extract'], ['refine', 'confine', 'define'],
+  ['warfare', 'welfare'], ['confer', 'infer'], ['depress', 'impress', 'oppress'], ['recede', 'precede'], ['conceive', 'deceive'], ['deduce', 'deduct'],
+  ['sustain', 'retain', 'attain'], ['cite', 'recite'], ['claim', 'exclaim'], ['convert', 'converse', 'reverse', 'diverse'], ['vacant', 'vacuum', 'vain', 'vanish'],
+  ['tend', 'intend', 'tender', 'tense'], ['mediate', 'medieval', 'intermediate'], ['notion', 'notify', 'notable'], ['pronounce', 'announce'],
+  ['expel', 'propel', 'impulse'], ['impose', 'suppose'], ['component', 'opponent', 'compound'], ['probe', 'probable', 'prove'], ['previous', 'via', 'convey'],
+  ['require', 'inquire', 'conquer'], ['consent', 'resent', 'scent'], ['resemble', 'assemble'], ['reside', 'obsess', 'settle'],
+  ['introvert', 'extrovert'], ['implicit', 'explicit'], ['superior', 'inferior'], ['relative', 'absolute'], ['interior', 'exterior'], ['active', 'passive'],
+  ['attach', 'detach'], ['majority', 'minority'], ['permanent', 'temporary'], ['ancestor', 'descendant'], ['accelerate', 'decelerate'],
+  ['complexity', 'simplicity'], ['mental', 'physical'], ['optimistic', 'pessimistic'], ['subjective', 'objective'],
+  ['sew', 'sow'], ['revolve', 'evolve'], ['natural', 'neutral', 'neural'], ['flesh', 'flash'], ['leak', 'lick'], ['assess', 'access', 'excess'],
+  ['compliment', 'complement'], ['personal', 'personnel'], ['prey', 'pray'], ['region', 'religion'], ['mess', 'mass'], ['meditation', 'medication'],
+  ['simulate', 'stimulate', 'simulation'], ['absorb', 'absurd'], ['wander', 'wonder'], ['expand', 'expend'], ['imitate', 'initiate'], ['vacation', 'vocation'],
+  ['adapt', 'adopt'], ['through', 'thorough'], ['marvel', 'marble'], ['award', 'reward'], ['eliminate', 'illuminate'], ['statue', 'status'],
+  ['hospitality', 'hostility'], ['affect', 'effect'], ['conserve', 'observe', 'reserve', 'deserve'], ['expire', 'inspire', 'aspire'], ['inherent', 'inheritance'],
+  ['detect', 'protect'], ['hesitancy', 'consistency'], ['invention', 'convention'], ['compact', 'impact'], ['continual', 'continuous'],
+  ['stationary', 'stationery'], ['capability', 'capacity', 'capable'], ['career', 'carrier'], ['momentary', 'momentous'], ['respectful', 'respective', 'respect'],
+  ['jealous', 'zealous'], ['competition', 'competence', 'competent'], ['observance', 'observation'], ['disability', 'inability'], ['tempt', 'contempt'],
+  ['carve', 'curve'], ['memorable', 'memorial'], ['professor', 'profession', 'profess'], ['physicist', 'physician'], ['occupation', 'occupant', 'occupy'],
+  ['conscious', 'conscience'], ['intelligent', 'intellectual'], ['emit', 'omit'], ['attribute', 'contribute'], ['imminent', 'eminent', 'prominent'],
+  ['literal', 'literate', 'literary', 'illiterate'], ['numeral', 'numerous'], ['commit', 'commitment', 'commission'], ['contract', 'contact', 'contrast']
 ].map(g => g.map(e => BYEN[e]).filter(Boolean)).filter(g => g.length > 1);
 
 /* ===== 날짜 ===== */
@@ -156,7 +184,7 @@ const totalMs = () => Object.values(S.log).reduce((a, l) => a + (l.ms || 0), 0);
 
 /* ===== 학습 범위 ===== */
 function scopeBase(sc = S.scope) {
-  if (sc.mode === 'range') { const a = Math.min(+sc.from || 41, +sc.to || 400), b = Math.max(+sc.from || 41, +sc.to || 400); return W.filter(w => w.n >= a && w.n <= b); }
+  if (sc.mode === 'range') { const a = Math.min(+sc.from || NMIN, +sc.to || NMAX), b = Math.max(+sc.from || NMIN, +sc.to || NMAX); return W.filter(w => w.n >= a && w.n <= b); }
   return W.filter(w => sc.days.includes(w.day));
 }
 function filt(a, f) {
@@ -171,12 +199,18 @@ function filt(a, f) {
 }
 const FILTL = { all: '전체', new: '새 단어', unmastered: '미암기', due: '복습 예정', note: '오답노트', fav: '즐겨찾기' };
 const scopeList = (sc = S.scope) => filt(scopeBase(sc), sc.filter);
+// [2,3,4,7] → "02–04·07"
+function dayRuns(ds) {
+  const a = [...ds].sort((x, y) => x - y), out = [];
+  for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j - i >= 2 ? pad(a[i]) + '–' + pad(a[j]) : a.slice(i, j + 1).map(pad).join('·')); i = j; }
+  return out.join('·');
+}
 function scopeLabel(sc = S.scope) {
   let s;
   if (sc.mode === 'range') s = `No.${pad4(Math.min(sc.from, sc.to))}~${pad4(Math.max(sc.from, sc.to))}`;
   else if (!sc.days.length) s = '범위 없음';
   else if (sc.days.length === DAYS.length) s = 'DAY 전체';
-  else s = 'DAY ' + [...sc.days].sort((a, b) => a - b).map(pad).join('·');
+  else s = 'DAY ' + dayRuns(sc.days);
   return sc.filter && sc.filter !== 'all' ? s + ' · ' + FILTL[sc.filter] : s;
 }
 function pad4(n) { return String(n).padStart(4, '0'); }
@@ -337,14 +371,14 @@ const BADGES = [
   ['s30', '30일 연속', '한 달 연속으로 공부했어요'],
   ['goal', '목표 달성', '하루 목표를 채웠어요'],
   ['combo20', '콤보 20', '20문제 연속으로 맞혔어요'],
-  ['day', 'DAY 정복', '한 DAY의 40단어를 모두 암기 완료했어요'],
+  ['day', 'DAY 정복', '한 DAY의 단어를 모두 암기 완료했어요'],
   ['grad10', '오답 졸업 10', '오답노트에서 10단어를 졸업시켰어요'],
   ['speed20', '스피드 20', '60초 스피드 퀴즈에서 20개 이상 맞혔어요'],
   ['surv30', '서바이벌 30', '서바이벌에서 30개 이상 맞혔어요'],
   ['match30', '번개 매칭', '짝 맞추기를 30초 안에 끝냈어요'],
   ['lis100', '듣기 100', '듣기 모드로 100단어를 들었어요'],
   ['lis1000', '듣기 1000', '듣기 모드로 1000단어를 들었어요'],
-  ['all', '전체 정복', '360단어를 모두 암기 완료했어요']
+  ['all', '전체 정복', '모든 단어를 암기 완료했어요']
 ];
 function checkBadges(ctx = {}) {
   const has = id => S.badges[id];
