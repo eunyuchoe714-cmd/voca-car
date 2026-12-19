@@ -7,7 +7,7 @@ const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 /* ===== 가나 · 로마자 ===== */
 const toHira = s => String(s).replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
@@ -15,7 +15,7 @@ const toKata = s => String(s).replace(/[\u3041-\u3096]/g, c => String.fromCharCo
 const K2R = {
   あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o', か: 'ka', き: 'ki', く: 'ku', け: 'ke', こ: 'ko', さ: 'sa', し: 'shi', す: 'su', せ: 'se', そ: 'so',
   た: 'ta', ち: 'chi', つ: 'tsu', て: 'te', と: 'to', な: 'na', に: 'ni', ぬ: 'nu', ね: 'ne', の: 'no', は: 'ha', ひ: 'hi', ふ: 'fu', へ: 'he', ほ: 'ho',
-  ま: 'ma', み: 'mi', む: 'mu', め: 'me', も: 'mo', や: 'ya', ゆ: 'yu', よ: 'yo', ら: 'ra', り: 'ri', る: 'ru', れ: 're', ろ: 'ro', わ: 'wa', を: 'wo', ん: 'n',
+  ま: 'ma', み: 'mi', む: 'mu', め: 'me', も: 'mo', や: 'ya', ゆ: 'yu', よ: 'yo', ら: 'ra', り: 'ri', る: 'ru', れ: 're', ろ: 'ro', わ: 'wa', を: 'o', ん: 'n',
   が: 'ga', ぎ: 'gi', ぐ: 'gu', げ: 'ge', ご: 'go', ざ: 'za', じ: 'ji', ず: 'zu', ぜ: 'ze', ぞ: 'zo', だ: 'da', ぢ: 'ji', づ: 'zu', で: 'de', ど: 'do',
   ば: 'ba', び: 'bi', ぶ: 'bu', べ: 'be', ぼ: 'bo', ぱ: 'pa', ぴ: 'pi', ぷ: 'pu', ぺ: 'pe', ぽ: 'po', ぁ: 'a', ぃ: 'i', ぅ: 'u', ぇ: 'e', ぉ: 'o', ゔ: 'vu'
 };
@@ -41,7 +41,7 @@ function kana2ro(s) {
 const R2K = {};
 for (const [k, r] of Object.entries(K2R)) if (!'ぁぃぅぇぉぢづ'.includes(k)) R2K[r] = k;
 Object.assign(R2K, {
-  si: 'し', ti: 'ち', tu: 'つ', hu: 'ふ', zi: 'じ', di: 'ぢ', du: 'づ', wo: 'を', fa: 'ふぁ', fi: 'ふぃ', fe: 'ふぇ', fo: 'ふぉ',
+  o: 'お', si: 'し', ti: 'ち', tu: 'つ', hu: 'ふ', zi: 'じ', di: 'ぢ', du: 'づ', wo: 'を', fa: 'ふぁ', fi: 'ふぃ', fe: 'ふぇ', fo: 'ふぉ',
   la: 'ぁ', li: 'ぃ', lu: 'ぅ', le: 'ぇ', lo: 'ぉ', xa: 'ぁ', xi: 'ぃ', xu: 'ぅ', xe: 'ぇ', xo: 'ぉ', ltu: 'っ', xtu: 'っ',
   lya: 'ゃ', lyu: 'ゅ', lyo: 'ょ', xya: 'ゃ', xyu: 'ゅ', xyo: 'ょ', she: 'しぇ', je: 'じぇ', che: 'ちぇ', ye: 'いぇ', va: 'ゔぁ', vi: 'ゔぃ', ve: 'ゔぇ', vo: 'ゔぉ', thi: 'てぃ', dhi: 'でぃ'
 });
@@ -93,7 +93,7 @@ function sameKana(given, correct) {
 }
 
 /* ===== 단어 데이터 ===== */
-const POSL = { 명: '명사', 대: '대명사', 수: '수사', 동1: '1그룹 동사', 동2: '2그룹 동사', 동3: '3그룹 동사', い형: 'い형용사', な형: 'な형용사', 부: '부사', 의: '의문사', 표: '인사·표현', 접: '접속사' };
+const POSL = { 명: '명사', 대: '대명사', 수: '수사', 동1: '1그룹 동사', 동2: '2그룹 동사', 동3: '3그룹 동사', い형: 'い형용사', な형: 'な형용사', 부: '부사', 의: '의문사', 표: '회화 표현', 접: '접속사' };
 const POS_SHORT = { 명: '명', 대: '대', 수: '수', 동1: '동', 동2: '동', 동3: '동', い형: 'い형', な형: 'な형', 부: '부', 의: '의', 표: '표현', 접: '접' };
 const DAYS = [], WORDS = [];
 window.JP_DATA.split('\n').forEach(line => {
@@ -101,16 +101,21 @@ window.JP_DATA.split('\n').forEach(line => {
   if (line[0] === '#') { const [n, t] = line.slice(1).trim().split('|'); DAYS.push({ n: +n, t, words: [] }); return; }
   const [w, r, p, m] = line.split('|');
   const d = DAYS[DAYS.length - 1];
-  const o = { id: w, w, r: r || w, p, m, day: d.n };
+  const rd = (r || w).trim();
+  const o = { id: w, w, r: rd.replace(/\s+/g, ''), p, m, day: d.n };
   o.kanji = /[\u4e00-\u9fff々]/.test(w);
   o.kata = /^[\u30a0-\u30ffー]+$/.test(w);
-  o.ro = kana2ro(o.r);
+  // 로마자: 읽기의 띄어쓰기를 살리고, 따로 떨어진 조사 は·へ는 wa·e로
+  o.ro = rd.split(/\s+/).map(t => t === 'は' ? 'wa' : t === 'へ' ? 'e' : kana2ro(t)).join(' ');
   if (p === '표' && /[^は]は$/.test(o.r)) o.ro = o.ro.replace(/ha$/, 'wa'); // こんにちは → konnichiwa
+  o.roN = o.ro.replace(/\s/g, '');
   o.mShort = m.replace(/\s*\([^)]*\)/g, '').trim();
   WORDS.push(o); d.words.push(o);
 });
 const BYID = Object.fromEntries(WORDS.map(w => [w.id, w]));
 const dayName = n => 'DAY ' + pad(n);
+// 긴 문장은 글자를 줄인다
+const jwCls = w => { const n = w.w.length; return n > 12 ? 'len5' : n > 10 ? 'len4' : n > 8 ? 'len3' : n > 6 ? 'len2' : n > 4 ? 'len1' : ''; };
 
 // 후리가나: 한자 덩어리 위에만 읽기를 단다 (食べる → 食(た)べる)
 function ruby(w, show = true) {
@@ -151,7 +156,7 @@ function conjugate(w) {
     return [['정중형 (ます)', masu], ['て형', te], ['부정형 (ない)', nai], ['과거형 (た)', ta]];
   }
   if (w.p === 'い형') {
-    const base = w.r === 'いい' ? { w: 'よい', r: 'よい' } : w;
+    const base = /いい$/.test(w.r) && /いい$/.test(w.w) ? { w: w.w.replace(/いい$/, 'よい'), r: w.r.replace(/いい$/, 'よい') } : w; // いい・かっこいい → よくない
     const s = t => ({ w: cut(base.w) + t, r: cut(base.r) + t });
     return [['정중형', both(x => x + 'です')], ['부정형', s('くない')], ['과거형', s('かった')], ['과거 부정형', s('くなかった')], ['て형 (~하고)', s('くて')]];
   }
@@ -170,6 +175,8 @@ function load() {
   try { S = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { S = {}; }
   S.w ||= {}; S.star ||= {}; S.wrong ||= {}; S.log ||= {}; S.hist ||= []; S.kana ||= {}; S.sc ||= {};
   S.set = Object.assign({}, DEF_SET, S.set || {});
+  // 단어장에서 빠진 단어는 오답노트·즐겨찾기에서 정리
+  for (const k of ['wrong', 'star']) for (const id of Object.keys(S[k])) if (!BYID[id]) delete S[k][id];
 }
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 150); }
@@ -439,13 +446,13 @@ function wordsHome() {
   return `<div class="grid2" style="margin-bottom:6px">
     ${[['wrong', '오답노트', 'alert'], ['star', '즐겨찾기', 'star'], ['weak', '못 외운 단어', 'bulb'], ['all', '전체 단어', 'book']].map(([f, l, i]) => `<button class="big" style="padding:12px" data-act="openFilter" data-f="${f}"><span class="sp"><b style="font-size:15px">${l}</b><small>${SCOPES[f][1]().length}개</small></span>${ic(i)}</button>`).join('')}
   </div>
-  <div class="sec"><h2>DAY</h2><span class="sm mut">JLPT N5 기초 ${WORDS.length}단어</span></div>
+  <div class="sec"><h2>DAY</h2><span class="sm mut">회화 필수 ${WORDS.length}단어</span></div>
   <div class="stack">${DAYS.map(dayRow).join('')}</div>`;
 }
 function search(q) {
   const n = q.trim().toLowerCase(); if (!n) return [];
   const kana = /[a-z]/.test(n) ? normKana(n) : toHira(n);
-  return WORDS.filter(w => w.w.includes(q.trim()) || toHira(w.r).includes(kana) || w.ro.includes(n.replace(/\s/g, '')) || w.m.includes(q.trim()));
+  return WORDS.filter(w => w.w.includes(q.trim()) || toHira(w.r).includes(kana) || w.roN.includes(n.replace(/\s/g, '')) || w.m.includes(q.trim()));
 }
 function listHTML(ws, o = {}) {
   if (!ws.length) return `<div class="empty">${o.empty || '단어가 없어요'}</div>`;
@@ -477,7 +484,7 @@ function openWord(id) {
   const s = st(w), cj = conjugate(w);
   sheet(`<div class="wd">
     <div class="row"><span class="pill">${dayName(w.day)}</span><span class="pill g">${POSL[w.p]}</span><span class="sp"></span>${starBtn(w.id)}${spk(w.id)}</div>
-    <div class="jw" style="margin-top:6px">${ruby(w)}</div>
+    <div class="jw ${jwCls(w)}" style="margin-top:6px">${ruby(w)}</div>
     ${w.kanji || w.kata ? `<div class="ja b" style="color:var(--blue);font-size:20px">${esc(w.r)}${w.kata ? ` <span class="mut sm">(${esc(toHira(w.r))})</span>` : ''}</div>` : ''}
     <div class="mut b">${esc(w.ro)}</div>
     <h2 style="margin:12px 0 4px">${esc(w.m)}</h2>
@@ -503,9 +510,9 @@ function rStudy() {
   const w = C.q[C.i]; if (!w) return '';
   const dir = S.set.dir;
   const front = dir === 'jk'
-    ? `<div class="jw ${w.w.length > 6 ? 'long' : ''}">${ruby(w, false)}</div><div class="tip">눌러서 뜻 보기</div>`
+    ? `<div class="jw ${jwCls(w)}">${ruby(w, false)}</div><div class="tip">눌러서 뜻 보기</div>`
     : `<div class="mn">${esc(w.m)}</div><div class="mut b">${POSL[w.p]}</div><div class="tip">눌러서 일본어 보기</div>`;
-  const back = `<div class="jw ${w.w.length > 6 ? 'long' : ''}">${ruby(w)}</div>${w.kanji || w.kata ? `<div class="rd ja">${esc(w.r)}</div>` : ''}${S.set.romaji ? `<div class="ro">${esc(w.ro)}</div>` : ''}<div class="mn" style="margin-top:6px">${esc(w.m)}</div><div class="mut sm b">${POSL[w.p]}</div>`;
+  const back = `<div class="jw ${jwCls(w)}">${ruby(w)}</div>${w.kanji || w.kata ? `<div class="rd ja">${esc(w.r)}</div>` : ''}${S.set.romaji ? `<div class="ro">${esc(w.ro)}</div>` : ''}<div class="mn" style="margin-top:6px">${esc(w.m)}</div><div class="mut sm b">${POSL[w.p]}</div>`;
   return `
   <div class="prog"><span class="b">${C.i + 1} / ${C.q.length}</span><div class="bar"><i style="width:${C.i / C.q.length * 100}%"></i></div><span class="pill ok">${C.known.length}</span><span class="pill bad">${C.unknown.length}</span></div>
   <div class="fc-wrap"><div class="fc ${C.flip ? 'flip' : ''}" id="fc" data-act="flip" role="button" aria-label="카드 뒤집기">
@@ -659,11 +666,11 @@ function makeQ(w, t) { return { w, t, opts: t === 'wr' ? null : shuffle([w, ...d
 function rQRun() {
   const it = Q.items[Q.i], w = it.w, a = Q.ans;
   let prompt = '';
-  if (it.t === 'jk') prompt = `<div class="q">이 단어의 뜻은?</div><div class="jw">${ruby(w, S.set.furi)}</div>`;
+  if (it.t === 'jk') prompt = `<div class="q">이 말의 뜻은?</div><div class="jw ${jwCls(w)}">${ruby(w, S.set.furi)}</div>`;
   else if (it.t === 'kj') prompt = `<div class="q">알맞은 일본어는?</div><div class="mn">${esc(w.m)}</div><div class="sm mut b">${POSL[w.p]}</div>`;
-  else if (it.t === 'rd') prompt = `<div class="q">어떻게 읽을까요?</div><div class="jw">${esc(w.w)}</div><div class="sm mut b">${esc(w.m)}</div>`;
+  else if (it.t === 'rd') prompt = `<div class="q">어떻게 읽을까요?</div><div class="jw ${jwCls(w)} ja">${esc(w.w)}</div><div class="sm mut b">${esc(w.m)}</div>`;
   else if (it.t === 'ls') prompt = `<div class="q">잘 듣고 뜻을 고르세요</div><button class="btn blue" data-act="say" data-id="${esc(w.id)}" style="width:90px;height:90px;border-radius:50%">${ic('vol')}</button>${a ? `<div class="jw" style="font-size:34px">${ruby(w)}</div>` : ''}`;
-  else prompt = `<div class="q">읽는 법을 쓰세요</div>${w.kanji ? `<div class="jw">${esc(w.w)}</div>` : ''}<div class="mn" style="font-size:${w.kanji ? 18 : 25}px">${esc(w.m)}</div>${w.kata ? '<div class="sm mut b">가타카나 단어 (히라가나로 써도 돼요)</div>' : ''}`;
+  else prompt = `<div class="q">읽는 법을 쓰세요</div>${w.kanji ? `<div class="jw ${jwCls(w)} ja">${esc(w.w)}</div>` : ''}<div class="mn" style="font-size:${w.kanji ? 18 : 25}px">${esc(w.m)}</div>${w.kata ? '<div class="sm mut b">가타카나 단어 (히라가나로 써도 돼요)</div>' : ''}`;
   const optLabel = x => it.t === 'kj' ? ruby(x, S.set.furi) : it.t === 'rd' ? `<span class="ja">${esc(toHira(x.r))}</span>` : esc(x.m);
   let body;
   if (it.t === 'wr') {
@@ -781,7 +788,7 @@ const Listen = {
   },
   draw() {
     const w = this.ws[this.i]; const el = $('#lp'); if (!el || !w) return;
-    el.innerHTML = `<span class="pill">${dayName(w.day)}</span><div class="jw">${ruby(w)}</div>${w.kanji ? `<div class="ja b" style="color:var(--blue);font-size:20px">${esc(w.r)}</div>` : ''}<div class="mn ${this.showM ? '' : 'off'}">${esc(w.m)}</div>`;
+    el.innerHTML = `<span class="pill">${dayName(w.day)}</span><div class="jw ${jwCls(w)}">${ruby(w)}</div>${w.kanji ? `<div class="ja b" style="color:var(--blue);font-size:20px">${esc(w.r)}</div>` : ''}<div class="mn ${this.showM ? '' : 'off'}">${esc(w.m)}</div>`;
     $('#lpos').textContent = `${this.i + 1} / ${this.ws.length}`;
     $('#lbar').style.width = (this.i + 1) / this.ws.length * 100 + '%';
     $('#lpp').innerHTML = ic(this.on ? 'pause' : 'play');

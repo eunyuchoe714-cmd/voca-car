@@ -1,7 +1,7 @@
 {
   "name": "일본어 단어",
   "short_name": "일본어 단어",
-  "description": "JLPT N5 기초 일본어 단어 400개 · 카드 · 시험 · 듣기 · 가나 연습",
+  "description": "일본어 회화 필수 단어·표현 500개 · 카드 · 시험 · 듣기 · 가나 연습",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",

@@ -132,8 +132,7 @@ input:focus,textarea:focus{border-color:var(--blue)}
 .fc.flip{transform:rotateY(180deg)}
 .fc .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:24px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:10px}
 .fc .back{transform:rotateY(180deg);background:var(--card)}
-.fc .jw{font-size:calc(52px*var(--fs));font-weight:800;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
-.fc .jw.long{font-size:calc(34px*var(--fs))}
+.fc .jw{font-size:calc(52px*var(--fs));font-weight:800;line-height:1.35;overflow-wrap:anywhere}
 .fc .rd{font-size:calc(24px*var(--fs));font-weight:700;color:var(--blue)}
 .fc .ro{color:var(--mut);font-weight:600;letter-spacing:.02em}
 .fc .mn{font-size:calc(24px*var(--fs));font-weight:800;line-height:1.35}
@@ -148,7 +147,7 @@ input:focus,textarea:focus{border-color:var(--blue)}
 
 /* quiz */
 .qbox{background:var(--card);border-radius:24px;padding:26px 18px;text-align:center;margin:8px 0 14px;min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;position:relative}
-.qbox .jw{font-size:calc(46px*var(--fs));font-weight:800;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.qbox .jw{font-size:calc(46px*var(--fs));font-weight:800;line-height:1.4;overflow-wrap:anywhere}
 .qbox .mn{font-size:calc(25px*var(--fs));font-weight:800;line-height:1.35}
 .qbox .q{font-size:calc(13.5px*var(--fs));color:var(--mut);font-weight:700}
 .opts{display:grid;gap:10px}
@@ -209,3 +208,12 @@ input:focus,textarea:focus{border-color:var(--blue)}
 .note{background:var(--blueSoft);border-radius:14px;padding:12px 14px;font-size:calc(14px*var(--fs))}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (min-width:560px){.opts.g2{grid-template-columns:1fr 1fr}}
+
+/* 긴 문장: 글자 수에 따라 줄임 */
+.jw.len1{font-size:calc(40px*var(--fs))!important}
+.jw.len2{font-size:calc(32px*var(--fs))!important}
+.jw.len3{font-size:calc(27px*var(--fs))!important}
+.jw.len4{font-size:calc(23px*var(--fs))!important}
+.jw.len5{font-size:calc(20px*var(--fs))!important}
+.jw{line-break:strict}
+.jw[class*=len]+.rd{font-size:calc(18px*var(--fs))}
