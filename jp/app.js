@@ -7,7 +7,7 @@ const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 /* ===== 가나 · 로마자 ===== */
 const toHira = s => String(s).replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
@@ -113,6 +113,14 @@ window.JP_DATA.split('\n').forEach(line => {
   WORDS.push(o); d.words.push(o);
 });
 const BYID = Object.fromEntries(WORDS.map(w => [w.id, w]));
+// 예문: 읽기의 띄어쓰기를 살려 로마자로 (따로 떨어진 は·へ는 wa·e)
+const PUNC = { '、': ',', '。': '.', '！': '!', '？': '?', '・': ' ', '―': ' - ', '「': '"', '」': '"' };
+const sentRo = r => r.split(/\s+/).map(t => { const m = t.match(/^(は|へ)([、。！？]?)$/); if (m) return (m[1] === 'は' ? 'wa' : 'e') + m[2]; const o = t.match(/^(.+)を([、。！？]?)$/); return o ? kana2ro(o[1]) + ' o' + o[2] : kana2ro(t); }).join(' ').replace(/[、。！？・―「」]/g, c => PUNC[c]).replace(/\s+([,.!?])/g, '$1').replace(/\s+/g, ' ').trim();
+(window.JP_EX || '').split('\n').forEach(line => {
+  const [id, sj, sr, sk] = line.trim().split('|'); const w = BYID[id];
+  if (w && sj) w.ex = { s: sj, r: sr.replace(/\s+/g, ''), rs: sr.replace(/\s+/g, ' '), ro: sentRo(sr), k: sk };
+});
+const exHTML = (w, big) => w.ex ? `<div class="ex ${big ? 'big' : ''}"><div class="row"><span class="sp"><div class="es ja">${esc(w.ex.s)}</div>${S.set.furi ? `<div class="er ja">${esc(w.ex.r)}</div>` : ''}${S.set.romaji ? `<div class="eo">${esc(w.ex.ro)}</div>` : ''}<div class="ek">${esc(w.ex.k)}</div></span><button class="ib" data-act="sayEx" data-id="${esc(w.id)}" aria-label="예문 듣기">${'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>'}</button></div></div>` : '';
 const dayName = n => 'DAY ' + pad(n);
 // 긴 문장은 글자를 줄인다
 const jwCls = w => { const n = w.w.length; return n > 12 ? 'len5' : n > 10 ? 'len4' : n > 8 ? 'len3' : n > 6 ? 'len2' : n > 4 ? 'len1' : ''; };
@@ -169,7 +177,7 @@ function conjugate(w) {
 
 /* ===== 저장 ===== */
 const KEY = 'jvoca-v1';
-const DEF_SET = { theme: 'auto', fs: 1, furi: true, romaji: true, rate: 0.9, autoSpeak: true, sound: true, vib: true, goal: 30, newPer: 10, dir: 'jk', shuf: false, autoNext: true, lOrder: 'jk', lRep: 2, lGap: 1.2, qType: 'jk', qCount: 10, kScript: 'h', kSet: 'base', kType: 'kr' };
+const DEF_SET = { theme: 'auto', fs: 1, furi: true, romaji: true, rate: 0.9, autoSpeak: true, sound: true, vib: true, goal: 30, newPer: 10, dir: 'jk', shuf: false, cardEx: true, lEx: true, autoNext: true, lOrder: 'jk', lRep: 2, lGap: 1.2, qType: 'jk', qCount: 10, kScript: 'h', kSet: 'base', kType: 'kr' };
 let S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { S = {}; }
@@ -488,6 +496,7 @@ function openWord(id) {
     ${w.kanji || w.kata ? `<div class="ja b" style="color:var(--blue);font-size:20px">${esc(w.r)}${w.kata ? ` <span class="mut sm">(${esc(toHira(w.r))})</span>` : ''}</div>` : ''}
     <div class="mut b">${esc(w.ro)}</div>
     <h2 style="margin:12px 0 4px">${esc(w.m)}</h2>
+    ${w.ex ? `<div class="sec" style="margin-top:16px"><h3>예문</h3></div>${exHTML(w, true)}` : ''}
     ${cj.length ? `<div class="sec" style="margin-top:16px"><h3>활용</h3><span class="sm mut">눌러서 듣기</span></div>
       <table class="ctab">${cj.map(([l, f]) => `<tr data-act="sayText" data-t="${esc(f.r)}" style="cursor:pointer"><td>${l}</td><td><span class="ja">${esc(f.w)}</span>${f.w !== f.r ? `<small class="ja">${esc(f.r)}</small>` : ''}</td></tr>`).join('')}</table>` : ''}
     <p class="sm mut" style="margin-top:14px">${s ? `맞힘 ${s.r} · 틀림 ${s.x} · ${isKnown(w) ? '외운 단어' : '학습 중'} · 다음 복습 ${s.d <= dayNum() ? '오늘' : (s.d - dayNum()) + '일 뒤'}` : '아직 학습하지 않은 단어'}${S.wrong[w.id] ? ' · 오답노트' : ''}</p>
@@ -512,7 +521,7 @@ function rStudy() {
   const front = dir === 'jk'
     ? `<div class="jw ${jwCls(w)}">${ruby(w, false)}</div><div class="tip">눌러서 뜻 보기</div>`
     : `<div class="mn">${esc(w.m)}</div><div class="mut b">${POSL[w.p]}</div><div class="tip">눌러서 일본어 보기</div>`;
-  const back = `<div class="jw ${jwCls(w)}">${ruby(w)}</div>${w.kanji || w.kata ? `<div class="rd ja">${esc(w.r)}</div>` : ''}${S.set.romaji ? `<div class="ro">${esc(w.ro)}</div>` : ''}<div class="mn" style="margin-top:6px">${esc(w.m)}</div><div class="mut sm b">${POSL[w.p]}</div>`;
+  const back = `<div class="jw ${jwCls(w)}">${ruby(w)}</div>${w.kanji || w.kata ? `<div class="rd ja">${esc(w.r)}</div>` : ''}${S.set.romaji ? `<div class="ro">${esc(w.ro)}</div>` : ''}<div class="mn" style="margin-top:6px">${esc(w.m)}</div><div class="mut sm b">${POSL[w.p]}</div>${S.set.cardEx ? exHTML(w) : ''}`;
   return `
   <div class="prog"><span class="b">${C.i + 1} / ${C.q.length}</span><div class="bar"><i style="width:${C.i / C.q.length * 100}%"></i></div><span class="pill ok">${C.known.length}</span><span class="pill bad">${C.unknown.length}</span></div>
   <div class="fc-wrap"><div class="fc ${C.flip ? 'flip' : ''}" id="fc" data-act="flip" role="button" aria-label="카드 뒤집기">
@@ -683,7 +692,7 @@ function rQRun() {
       return `<button class="opt ${it.t === 'kj' || it.t === 'rd' ? 'jaopt' : ''} ${cls}" data-act="pick" data-k="${k}" ${a ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${optLabel(x)}</span></button>`;
     }).join('')}</div>`;
   }
-  const fb = a ? `<div class="fb ${a.ok ? 'ok' : 'bad'}"><span class="sp"><b>${a.ok ? '정답! ' + (a.note || '') : '오답'}</b><div class="jw">${ruby(w)} <span class="ja sm mut">${w.kanji ? esc(w.r) : ''}</span></div><div class="sm">${esc(w.m)} · ${esc(w.ro)}</div></span>${spk(w.id)}</div>
+  const fb = a ? `<div class="fb ${a.ok ? 'ok' : 'bad'}"><span class="sp"><b>${a.ok ? '정답! ' + (a.note || '') : '오답'}</b><div class="jw">${ruby(w)} <span class="ja sm mut">${w.kanji ? esc(w.r) : ''}</span></div><div class="sm">${esc(w.m)} · ${esc(w.ro)}</div>${w.ex ? `<div class="sm ja" style="margin-top:6px">${esc(w.ex.s)}</div><div class="sm mut">${esc(w.ex.k)}</div>` : ''}</span>${spk(w.id)}</div>
     <button class="btn pri w" style="margin-top:12px" data-act="qnext" id="qn">${Q.i + 1 >= Q.items.length ? '결과 보기' : '다음 문제'} →</button>` : '';
   return `<div class="prog"><span class="b">${Q.i + 1} / ${Q.items.length}</span><div class="bar"><i style="width:${(Q.i + (a ? 1 : 0)) / Q.items.length * 100}%"></i></div><span class="pill ok">${Q.c}</span></div>
   <div class="qbox">${prompt}</div>${body}${fb}`;
@@ -755,7 +764,7 @@ function rListen() {
   <div class="sec"><h3>일본어 반복</h3></div>${seg('lRep', [[1, '1번'], [2, '2번'], [3, '3번']])}
   <div class="sec"><h3>단어 사이 쉬는 시간</h3></div>${seg('lGap', [[0.6, '짧게'], [1.2, '보통'], [2.5, '길게']])}
   <div class="sec"><h3>말하기 속도</h3></div>${seg('rate', [[0.7, '느리게'], [0.9, '보통'], [1.1, '빠르게']])}
-  <div class="card" style="margin-top:14px;padding:4px 16px">${tog('shuf', '섞어서 듣기')}</div>
+  <div class="card" style="margin-top:14px;padding:4px 16px">${tog('lEx', '예문도 듣기', '단어와 뜻 다음에 예문과 해석을 읽어 줘요')}${tog('shuf', '섞어서 듣기')}</div>
   ${!Speech.hasJa() ? `<div class="warn" style="margin-top:14px">이 기기에 일본어 음성이 없어요. 설정 → 발음 안내를 확인하세요.</div>` : ''}
   <button class="btn pri w" style="margin-top:18px" data-act="startListen">${ic('play')}듣기 시작</button>`;
 }
@@ -779,6 +788,12 @@ const Listen = {
       if (o === 'jk') { this.showM = false; this.draw(); if (!await Speech.say(ja)) break; this.showM = true; this.draw(); if (!await Speech.say(ko)) break; }
       else { this.showM = true; this.draw(); if (!await Speech.say(o === 'kj' ? [ko, ...ja] : ja)) break; }
       if (my !== this.run) break;
+      if (S.set.lEx && w.ex) {
+        this.showEx = true; this.draw(); await sleep(400);
+        if (!await Speech.say([{ t: w.ex.r, l: 'ja' }, { t: w.ex.k, l: 'ko' }])) break;
+      }
+      this.showEx = false;
+      if (my !== this.run) break;
       logToday('n'); save();
       await sleep(S.set.lGap * 1000);
       if (my !== this.run) break;
@@ -788,7 +803,7 @@ const Listen = {
   },
   draw() {
     const w = this.ws[this.i]; const el = $('#lp'); if (!el || !w) return;
-    el.innerHTML = `<span class="pill">${dayName(w.day)}</span><div class="jw ${jwCls(w)}">${ruby(w)}</div>${w.kanji ? `<div class="ja b" style="color:var(--blue);font-size:20px">${esc(w.r)}</div>` : ''}<div class="mn ${this.showM ? '' : 'off'}">${esc(w.m)}</div>`;
+    el.innerHTML = `<span class="pill">${dayName(w.day)}</span><div class="jw ${jwCls(w)}">${ruby(w)}</div>${w.kanji ? `<div class="ja b" style="color:var(--blue);font-size:20px">${esc(w.r)}</div>` : ''}<div class="mn ${this.showM ? '' : 'off'}">${esc(w.m)}</div>${w.ex ? `<div class="lex ${this.showEx ? '' : 'off'}"><div class="ja b">${esc(w.ex.s)}</div><div class="sm mut">${esc(w.ex.k)}</div></div>` : ''}`;
     $('#lpos').textContent = `${this.i + 1} / ${this.ws.length}`;
     $('#lbar').style.width = (this.i + 1) / this.ws.length * 100 + '%';
     $('#lpp').innerHTML = ic(this.on ? 'pause' : 'play');
@@ -899,6 +914,7 @@ function rSettings() {
   <div class="card" style="margin-top:14px;padding:4px 16px">
     <div class="field"><span class="lab">하루 새 단어</span>${seg('newPer', [[5, '5'], [10, '10'], [15, '15'], [25, '25']])}</div>
     <div class="field"><span class="lab">하루 목표 (학습 횟수)</span>${seg('goal', [[20, '20'], [30, '30'], [50, '50'], [100, '100']])}</div>
+    ${tog('cardEx', '카드 뒷면에 예문 보기')}
     ${tog('shuf', '카드·듣기 순서 섞기')}
     ${tog('autoNext', '맞히면 자동으로 다음 문제')}
   </div>
@@ -917,7 +933,7 @@ function rSettings() {
       <div class="grid2"><button class="btn sm" data-act="backup">백업 코드 복사</button><button class="btn sm" data-act="restore">코드로 복원</button></div></div>
     <div class="field"><button class="btn sm bad" data-act="reset">학습 기록 모두 지우기</button></div>
   </div>
-  <p class="sm mut" style="text-align:center;margin-top:18px">일본어 단어 ${VERSION} · 단어 ${WORDS.length}개 · 인터넷 없이도 실행돼요<br><a class="link" href="../">영어 단어(차에서 단어)로 가기</a></p>`;
+  <p class="sm mut" style="text-align:center;margin-top:18px">일본어 단어 ${VERSION} · 단어 ${WORDS.length}개 · 예문 ${WORDS.filter(w => w.ex).length}개 · 인터넷 없이도 실행돼요<br><a class="link" href="../">영어 단어(차에서 단어)로 가기</a></p>`;
 }
 function applySettings() {
   const r = document.documentElement;
@@ -936,6 +952,7 @@ const ACT = {
   close: () => closeOvl(),
   say: (el, e) => { e.stopPropagation(); const w = BYID[el.dataset.id]; if (w) sayJa(w, el); },
   sayText: el => Speech.say({ t: el.dataset.t, l: 'ja' }),
+  sayEx: (el, e) => { e.stopPropagation(); const w = BYID[el.dataset.id]; if (w?.ex) { el.classList.add('speaking'); Speech.say({ t: w.ex.r, l: 'ja' }).then(() => el.classList.remove('speaking')); } },
   sayKana: el => { Speech.say({ t: el.dataset.k, l: 'ja' }); },
   star: (el, e) => {
     e.stopPropagation(); const id = el.dataset.id;
