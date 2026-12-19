@@ -986,7 +986,7 @@ const ACT = {
   restore: () => sheet(`<h2>코드로 복원</h2><p class="sm mut" style="margin:6px 0 10px">복사해 둔 백업 코드를 붙여 넣으세요. 지금 기록은 덮어써져요.</p><textarea id="rc" rows="6" placeholder="백업 코드"></textarea><div class="grid2" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="restoreGo">복원</button></div>`),
   restoreGo: () => { try { const o = fromCode($('#rc').value); localStorage.setItem(KEY, JSON.stringify(o)); load(); applySettings(); closeOvl(); toast('복원했어요'); go('home'); } catch (e) { toast('코드가 올바르지 않아요'); } },
   reset: () => sheet(`<h2>기록을 모두 지울까요?</h2><p class="mut" style="margin:8px 0 14px">외운 단어, 오답노트, 즐겨찾기, 시험 기록이 모두 사라져요. 설정은 남아요.</p><div class="grid2"><button class="btn" data-act="close">취소</button><button class="btn bad" data-act="resetGo">모두 지우기</button></div>`),
-  resetGo: () => { const set = S.set; localStorage.removeItem(KEY); load(); S.set = set; saveNow(); closeOvl(); toast('기록을 지웠어요'); go('home'); },
+  resetGo: () => { const set = S.set; try { localStorage.removeItem(KEY); } catch (e) { } load(); S.set = set; saveNow(); closeOvl(); toast('기록을 지웠어요'); go('home'); },
   none: () => { }
 };
 document.addEventListener('click', e => {
