@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>일본어 단어</title>
+<meta name="description" content="휴대폰용 일본어 단어 암기 앱. JLPT N5 기초 단어 400개를 카드, 시험, 듣기로 외우고 히라가나·가타카나도 연습한다.">
+<meta name="theme-color" content="#ffe14d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="일본어 단어">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="main"><p style="padding:40px 0;text-align:center">단어장을 여는 중…</p></main>
+<nav id="tabs" aria-label="주요 메뉴"></nav>
+<div id="ovl" class="hide"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script>
+// 오프라인 실행 준비
+if ('serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
+  const had = !!navigator.serviceWorker.controller; // 처음 설치할 때는 알리지 않음
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => {
+    r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'activated' && had) toast('새 버전을 받았어요. 앱을 다시 열면 적용돼요.'); }); });
+  }).catch(() => { }));
+}
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
+</script>
+</body>
+</html>
