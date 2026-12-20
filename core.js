@@ -14,7 +14,7 @@ const DAYS = Array.from({ length: 39 }, (_, i) => i + 2); // DAY 02 ~ DAY 40
 const DAY_GROUPS = [[2, 10], [11, 20], [21, 30], [31, 40]];
 // DAY 01~15는 40개씩(~0600), DAY 16~35는 30개씩(~1200), DAY 36~40은 20개씩(~1300)
 const dayOf = n => n <= 600 ? Math.floor((n - 1) / 40) + 1 : n <= 1200 ? 16 + Math.floor((n - 601) / 30) : 36 + Math.floor((n - 1201) / 20);
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 
 /* ===== 뜻 분석 ===== */
 const stripParen = s => s.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
@@ -126,7 +126,7 @@ function fresh() {
     tcfg: { dir: 'ek', fmt: 'mc', num: 20, order: 'rand', time: 0 },
     lcfg: { order: 'ek', rep: 1, gap: 1.5, spell: false, shuf: false, loop: true, sleep: 0, showM: true },
     ccfg: { front: 'en', order: 'rand', auto: 0, after: true },
-    xp: 0, badges: {}, rec: { combo: 0, speed: 0, surv: 0, match: 0, listen: 0, grads: 0 }, last: null, sess: null, onb: 0, created: Date.now(), dn: null, ideas: []
+    xp: 0, badges: {}, rec: { combo: 0, speed: 0, surv: 0, match: 0, listen: 0, grads: 0 }, last: null, sess: null, csess: null, lsess: null, onb: 0, created: Date.now(), dn: null, ideas: []
   };
 }
 function merge(r) {

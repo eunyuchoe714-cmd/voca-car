@@ -189,7 +189,7 @@ SCR.home = () => {
   const start = t - 34 - ((new Date().getDay() + 6) % 7 > 6 ? 0 : 0);
   for (let n = start; n <= t; n++) { const a = actOf(S.log[dkey(n)]); const lvl = !a ? '' : a < 15 ? 'l1' : a < 40 ? 'l2' : 'l3'; heat.push(`<i class="${lvl} ${n === t ? 'td' : ''}" title="${dkey(n)} · ${a}"></i>`); }
   return `
-  ${S.sess ? `<div class="card" style="margin-bottom:12px;border:2px solid var(--blue)"><h3>풀던 시험이 있어요</h3><p class="mut sm">${esc(S.sess.label)} · ${S.sess.ans.filter(Boolean).length}/${S.sess.qs.length}문제 풀었어요</p><div class="row" style="margin-top:10px"><button class="btn pri" data-a="resume">${ic('play')} 이어서 풀기</button><button class="btn ghost" data-a="dropSess">버리기</button></div></div>` : ''}
+  ${resumeBox(['card', 'quiz', 'listen'])}
   <section class="hero" aria-label="오늘의 단어">
     <div class="row nw"><span class="k">오늘의 단어 · No.${dw.id} · DAY ${pad(dw.day)}</span><span class="sp"></span>${sayBtn(dw)}${infoBtn(dw)}</div>
     <div class="w">${esc(dw.en)}</div><div class="m mean">${mHTML(dw)}</div>
@@ -235,7 +235,7 @@ function dayBlock() {
   }).join('');
 }
 
-SCR.study = () => `${scopeCard()}
+SCR.study = () => `${resumeBox(['card'])}${scopeCard()}
   <div class="stack">
     ${modeBtn('startCards', 'cards', '플래시카드', '탭해서 뒤집고, 오른쪽으로 밀면 알아요 · 왼쪽은 몰라요', '', true)}
     ${modeBtn('go', 'list', '단어 목록', '영어·뜻 가리기, 검색, 품사·정렬', 'list', false, '_')}
@@ -292,6 +292,7 @@ function cardSummary() {
 }
 AFTER.card = () => {
   if (!C) return;
+  saveCSess();
   if (C.i >= C.ids.length) {
     clearTimeout(TM.mini);
     if (S.ccfg.after && !C.noAuto && !C.miniDone && C.n0 >= 2) TM.mini = setTimeout(() => { if (V.scr === 'card' && C && !C.noAuto) startMini(); }, 2200);
@@ -440,7 +441,7 @@ function openWord(id) {
 /* ----- 시험 탭 ----- */
 SCR.test = () => {
   const n = scopeList().length, c = S.tcfg;
-  return `${scopeCard()}
+  return `${resumeBox(['quiz'])}${scopeCard()}
   <div class="card">
     ${field('문제 방향', segBtns('tcfg.dir', Object.entries(DIRL)))}
     ${field('문제 형식', segBtns('tcfg.fmt', [['mc', '4지선다'], ['input', '직접 입력'], ['ox', 'O/X'], ['listen', '듣기'], ['spell', '철자 빈칸'], ['tiles', '철자 배열'], ['mix', '모두 섞기']]))}
@@ -522,7 +523,18 @@ function startQuiz(words, cfg, label, kind = 'quiz', opt = {}) {
   clearInterval(TM.sp);
   if (kind === 'speed') TM.sp = setInterval(tickSpeed, 200);
 }
-function saveSess() { if (T && (T.kind === 'quiz' || T.kind === 'conf')) { S.sess = JSON.parse(JSON.stringify(T)); } else S.sess = null; save(); }
+/* ----- 중간에 나가도 이어서 하기 (카드 · 시험 · 듣기) ----- */
+function saveCSess() { S.csess = C && C.i < C.ids.length ? { ...JSON.parse(JSON.stringify(C)), flip: false, t: Date.now() } : null; save(); }
+function saveLSess() { S.lsess = L && !L.done ? { ids: L.ids, i: L.i, label: L.label, t: Date.now() } : null; save(); }
+function resumeBox(kinds) {
+  const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? ' · 방금' : m < 60 ? ` · ${m}분 전` : m < 1440 ? ` · ${Math.round(m / 60)}시간 전` : ` · ${Math.round(m / 1440)}일 전`; };
+  const it = [];
+  if (kinds.includes('card') && S.csess) it.push(['resumeCard', 'dropCSess', '보던 카드가 있어요', `${S.csess.label} · ${S.csess.i}/${S.csess.ids.length}장 봤어요${ago(S.csess.t)}`, '이어서 보기']);
+  if (kinds.includes('quiz') && S.sess) it.push(['resume', 'dropSess', '풀던 시험이 있어요', `${S.sess.label} · ${S.sess.ans.filter(Boolean).length}/${S.sess.qs.length}문제 풀었어요${ago(S.sess.t)}`, '이어서 풀기']);
+  if (kinds.includes('listen') && S.lsess) it.push(['resumeListen', 'dropLSess', '듣던 단어가 있어요', `${S.lsess.label} · ${S.lsess.i + 1}/${S.lsess.ids.length}번째부터${ago(S.lsess.t)}`, '이어서 듣기']);
+  return it.map(([a, d, h, p, b]) => `<div class="card" style="margin-bottom:12px;border:2px solid var(--blue)"><h3>${h}</h3><p class="mut sm">${esc(p)}</p><div class="row" style="margin-top:10px"><button class="btn pri" data-a="${a}">${ic('play')} ${b}</button><button class="btn ghost" data-a="${d}">버리기</button></div></div>`).join('');
+}
+function saveSess() { if (T && (T.kind === 'quiz' || T.kind === 'conf')) { S.sess = { ...JSON.parse(JSON.stringify(T)), t: Date.now() }; } else S.sess = null; save(); }
 function tickSpeed() {
   if (!T || T.kind !== 'speed' || V.scr !== 'quiz') { clearInterval(TM.sp); return; }
   const left = T.end - Date.now();
@@ -737,7 +749,7 @@ SCR.result = () => {
 /* ----- 듣기 ----- */
 SCR.listen = () => {
   const n = scopeList().length;
-  return `${scopeCard()}
+  return `${resumeBox(['listen'])}${scopeCard()}
   <div class="card">
     ${field('읽는 순서', segBtns('lcfg.order', [['ek', '영어 → 뜻'], ['ke', '뜻 → 영어'], ['en', '영어만']]))}
     ${field('한 단어 반복', segBtns('lcfg.rep', [[1, '1번'], [2, '2번'], [3, '3번']]))}
@@ -760,7 +772,7 @@ function startListen(words, label) {
   if (S.lcfg.shuf) ids = shuffle(ids);
   L = { ids, i: 0, playing: true, run: 0, count: 0, durs: [], show: false, label: label || scopeLabel(), sleepAt: S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0 };
   S.last = { kind: 'listen', label: '듣기 · ' + L.label, scope: JSON.parse(JSON.stringify(S.scope)) };
-  save(); go('player'); lloop();
+  saveLSess(); go('player'); lloop();
 }
 SCR.player = () => {
   if (!L) return SCR.home();
@@ -796,8 +808,9 @@ async function lloop() {
     L.i++;
     if (L.i >= L.ids.length) {
       if (S.lcfg.loop) { L.i = 0; if (S.lcfg.shuf) L.ids = shuffle(L.ids); }
-      else { L.i = L.ids.length - 1; L.playing = false; toast('끝까지 다 들었어요'); if (V.scr === 'player') render(); Wake.off(); break; }
+      else { L.i = L.ids.length - 1; L.playing = false; L.done = true; saveLSess(); toast('끝까지 다 들었어요'); if (V.scr === 'player') render(); Wake.off(); break; }
     }
+    saveLSess();
   }
 }
 async function lplay(w, my) {
@@ -818,7 +831,7 @@ async function lplay(w, my) {
   return true;
 }
 function lpp() { if (!L) return; if (L.playing) { L.playing = false; L.run++; Speech.stop(); Wake.off(); render(); } else { L.playing = true; if (L.sleepAt && Date.now() >= L.sleepAt) L.sleepAt = S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0; Wake.on(); lloop(); } }
-function lmove(d) { if (!L) return; Speech.stop(); L.run++; L.i = (L.i + d + L.ids.length) % L.ids.length; L.show = false; if (L.playing) lloop(); else render(); }
+function lmove(d) { if (!L) return; Speech.stop(); L.run++; L.i = (L.i + d + L.ids.length) % L.ids.length; L.show = false; L.done = false; saveLSess(); if (L.playing) lloop(); else render(); }
 setInterval(() => { const e = $('#slp'); if (e && L?.sleepAt) e.textContent = mmss(Math.max(0, L.sleepAt - Date.now())); }, 1000);
 
 /* ----- 짝 맞추기 ----- */
@@ -1095,6 +1108,10 @@ const ACT = {
   qsay: (x, t) => { if (T) speakBtn(t, sayEn(MAP[T.qs[T.i].id])); },
   tile: (x) => tileTap(+x), tileBack: () => { if (T) { T.tu.pop(); rerender(); } }, tileClear: () => { if (T) { T.tu = []; rerender(); } },
   resume: () => { T = S.sess; if (!T) return; T.qs.forEach(q => delete q.dl); T.fb = null; T.tu = []; T.spoke = -1; if (T.ans[T.i]) T.i++; if (T.i >= T.qs.length) { finish(); return; } go('quiz'); },
+  resumeCard: () => { const c = S.csess; if (!c) return; C = { ...c, flip: false, spoke: -1, noAuto: false }; delete C.t; markDone('startCards'); go('card'); },
+  dropCSess: async () => { if (await ask('보던 카드를 버릴까요?', { ok: '버리기', danger: true })) { S.csess = null; save(); rerender(); } },
+  resumeListen: () => { const s = S.lsess; if (!s) return; L = { ids: s.ids.filter(id => MAP[id]), i: Math.min(s.i, s.ids.length - 1), playing: true, run: 0, count: 0, durs: [], show: false, label: s.label, sleepAt: S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0 }; markDone('startListen'); go('player'); lloop(); },
+  dropLSess: async () => { if (await ask('듣던 위치를 버릴까요?', { ok: '버리기', danger: true })) { S.lsess = null; save(); rerender(); } },
   dropSess: async () => { if (await ask('풀던 시험을 버릴까요?', { ok: '버리기', danger: true })) { S.sess = null; save(); rerender(); } },
   continue: () => {
     const l = S.last; if (!l) return; if (l.scope) S.scope = { ...S.scope, ...l.scope };
