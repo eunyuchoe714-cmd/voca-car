@@ -1,10 +1,11 @@
 // 오프라인 실행용: 앱 파일을 휴대폰에 저장해 두고 인터넷 없이도 연다.
 // 앱을 고친 뒤에는 CACHE 이름의 버전을 올려야 휴대폰이 새 파일을 받는다.
-const CACHE = 'tabata-1.1.0';
+const CACHE = 'tabata-1.1.1';
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // 휴대폰에 남아 있는 옛 파일이 섞이지 않게 항상 서버에서 새로 받는다
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   // 같은 사이트의 다른 앱 캐시(voca-*, jvoca-*, myweb-*)는 건드리지 않는다

@@ -1,6 +1,6 @@
 'use strict';
 /* 타바타 타이머 — 모든 정보는 이 기기 안(localStorage)에만 저장한다 */
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const $ = id => document.getElementById(id);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },

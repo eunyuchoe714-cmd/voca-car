@@ -187,8 +187,18 @@
 <script>
 if ('serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
   const had = !!navigator.serviceWorker.controller;
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => {
-    r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'activated' && had) toast('새 버전을 받았어요. 앱을 다시 열면 적용돼요.'); }); });
+  let reloaded = false, pending = false;
+  // 새 버전이 준비되면 바로 새로고침해서 적용한다 (운동 중이면 끝난 뒤 적용)
+  const apply = () => {
+    if (reloaded) return;
+    if (typeof E !== 'undefined' && E.S.length && !E.done) { pending = true; return; }
+    reloaded = true; location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) apply(); });
+  setInterval(() => { if (pending) apply(); }, 3000);
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    // 앱을 다시 볼 때마다 새 버전이 있는지 확인
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); });
   }).catch(() => { }));
 }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
