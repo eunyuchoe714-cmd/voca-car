@@ -329,3 +329,14 @@ html[data-theme=light] .link,html[data-theme=light] .eyebrow,html[data-theme=lig
 .scroll>*{flex-shrink:0}
 .sh-b>*{flex-shrink:0}
 .it .t .tag{display:inline-block;font-size:11px;color:var(--ac)}
+.names-p .nr{width:100%;font-size:11px;font-weight:700;color:var(--ac);letter-spacing:.05em;margin-top:2px}
+.names-p .nbr{display:block;width:100%;height:0}
+.names-p span{cursor:pointer}
+.names-p span:active{background:var(--sf3)}
+.ni.f{border-color:var(--ac)}
+.seg.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.seg.tabs::-webkit-scrollbar{display:none}
+.seg.tabs button{flex:none;min-width:76px}
+.chips button.add{background:transparent;border:1px dashed var(--mut2);color:var(--ac);display:inline-flex;align-items:center;gap:4px}
+.chips button.mine{background:color-mix(in srgb,var(--ac) 16%,var(--sf2))}
+.chips button.del{color:#ff6b6b}

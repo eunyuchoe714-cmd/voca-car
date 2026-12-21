@@ -1,6 +1,6 @@
 'use strict';
 /* 타바타 타이머 — 모든 정보는 이 기기 안(localStorage)에만 저장한다 */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = id => document.getElementById(id);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -10,9 +10,9 @@ const LS = {
 const K = { cfg: 'tb.cfg', prefs: 'tb.prefs', presets: 'tb.presets', hist: 'tb.hist', run: 'tb.run' };
 
 /* ───────── 기본값 ───────── */
-const DEF = { prep: 10, work: 20, rest: 10, laps: 8, rounds: 1, rr: 60, cool: 30, names: [], preset: 'classic' };
+const DEF = { prep: 10, work: 20, rest: 10, laps: 8, rounds: 1, rr: 60, cool: 30, names: [], perRound: false, rnames: [], preset: 'classic' };
 const PDEF = {
-  voice: true, voiceURI: '', rate: 1.05, vvol: 1, count: 'beep', half: true, lastRound: true, segHalf: false, ten: false, cheer: false,
+  voice: true, voiceURI: '', vgender: 'female', pitch: 1, rate: 1.05, vvol: 1, myEx: [], count: 'beep', half: true, lastRound: true, segHalf: false, ten: false, cheer: false,
   sound: 'classic', vol: .7, vib: true, haptic: true, flash: true,
   theme: 'dark', accent: 'gold', fmt: 'mmss', ring: 'drain', big: false, calm: false,
   kg: 60, goal: 4, instDismiss: false
@@ -68,6 +68,8 @@ let P = Object.assign({}, PDEF, LS.get(K.prefs, {}));
 let myPresets = LS.get(K.presets, []);
 let hist = LS.get(K.hist, []);
 if (!Array.isArray(cfg.names)) cfg.names = [];
+if (!Array.isArray(cfg.rnames)) cfg.rnames = [];
+if (!Array.isArray(P.myEx)) P.myEx = [];
 if (!Array.isArray(myPresets)) myPresets = [];
 if (!Array.isArray(hist)) hist = [];
 const saveCfg = () => LS.set(K.cfg, cfg);
@@ -86,7 +88,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const nameOf = (c, l) => String((c.names || [])[l - 1] || '').trim();
+// 라운드마다 다르게 정했으면 그 라운드 이름, 아니면 모든 라운드 공통 이름
+const nameOf = (c, l, r = 1) => {
+  const per = c.perRound && c.rounds > 1 && Array.isArray(c.rnames) && Array.isArray(c.rnames[r - 1]);
+  return String((per ? c.rnames[r - 1] : (c.names || []))[l - 1] || '').trim();
+};
+const cfgCopy = () => { const c = JSON.parse(JSON.stringify(cfg)); delete c.preset; return c; };
 const icon = (id, cls) => `<svg${cls ? ' class="' + cls + '"' : ''}><use href="#i-${id}"/></svg>`;
 let toastT = 0;
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -129,6 +136,15 @@ function play(k) {
   try { s[k].forEach(a => note(...a)); } catch (e) { }
 }
 let voices = [];
+const MALE = /injoon|in-joon|minsu|minjun|jinho|hyunsu|bongjin|gookmin|seojun|junho|daeho|\bmale\b|남성|남자/i;
+const FEMALE = /yuna|sora|heami|sunhi|seoyeon|jimin|yujin|female|여성|여자/i;
+const isMale = v => MALE.test(v.name) && !/female/i.test(v.name);
+function pickVoice() {
+  const v = voices.find(v => v.voiceURI === P.voiceURI); if (v) return v;
+  if (P.vgender === 'male') return voices.find(isMale) || null;
+  return voices.find(v => FEMALE.test(v.name)) || null;
+}
+const voiceTag = v => isMale(v) ? ' (남)' : FEMALE.test(v.name) ? ' (여)' : '';
 function loadVoices() { try { voices = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang)); } catch (e) { } }
 if ('speechSynthesis' in window) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch (e) { } }
 function say(t, interrupt = true) {
@@ -137,7 +153,11 @@ function say(t, interrupt = true) {
     if (interrupt) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
     u.lang = 'ko-KR'; u.rate = P.rate; u.volume = P.vvol;
-    const v = voices.find(v => v.voiceURI === P.voiceURI); if (v) u.voice = v;
+    const v = pickVoice(); if (v) u.voice = v;
+    let pitch = P.pitch;
+    // 남자 목소리가 기기에 없으면 기본 목소리를 낮은 톤으로 바꿔 읽는다
+    if (P.vgender === 'male' && !(v && isMale(v))) { pitch *= .62; u.rate = P.rate * .96; }
+    u.pitch = clamp(pitch, 0, 2);
     speechSynthesis.speak(u);
   } catch (e) { }
 }
@@ -202,10 +222,14 @@ function renderHome() {
   $('presets').innerHTML = all.map(p => { const c = Object.assign({}, DEF, p.c); return `<button class="pc${cfg.preset === p.id ? ' on' : ''}" data-p="${esc(p.id)}"><b>${esc(p.n)}</b><span>${presetSub(c)} · ${fm(totalOf(segs(c)))}</span></button>`; }).join('')
     + `<button class="pc add" id="pcAdd" aria-label="현재 설정을 프리셋으로 저장">${icon('plus')}</button>`;
   // 운동 이름 미리보기
-  const ns = Array.from({ length: cfg.laps }, (_, i) => nameOf(cfg, i + 1));
-  $('namesP').innerHTML = ns.some(Boolean)
-    ? ns.map((n, i) => `<span><b>${i + 1}</b>${n ? esc(n) : '<em>비어 있음</em>'}</span>`).join('')
-    : '<em>각 랩에서 할 운동을 정해 두면 화면과 음성으로 알려 줘요</em>';
+  const per = cfg.perRound && cfg.rounds > 1, rs = per ? cfg.rounds : 1;
+  const any = Array.from({ length: rs }, (_, r) => Array.from({ length: cfg.laps }, (_, i) => nameOf(cfg, i + 1, r + 1))).flat().some(Boolean);
+  $('namesH').textContent = per ? '운동 이름 · 라운드마다 다르게' : '랩별 운동 이름';
+  $('namesP').innerHTML = !any ? '<em>랩마다 할 운동을 정해 두면 화면과 음성으로 알려 줘요</em>'
+    : Array.from({ length: rs }, (_, r) => (per ? `<div class="nr">${r + 1}R</div>` : '') + Array.from({ length: cfg.laps }, (_, i) => {
+      const n = nameOf(cfg, i + 1, r + 1);
+      return `<span data-nl="${i}" data-nr="${r}"><b>${i + 1}</b>${n ? esc(n) : '<em>비어 있음</em>'}</span>`;
+    }).join('')).join(per ? '<i class="nbr"></i>' : '');
   // 연속·주간 목표
   const st = streakDays(), w = weekStats(), g = Math.max(1, P.goal), C = 119.38, fr = Math.min(1, w.n / g);
   $('streak').innerHTML = `<div class="ring"><svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="19" stroke="var(--trk)"/><circle cx="23" cy="23" r="19" stroke="var(--ac)" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - fr)}"/></svg><b>${w.n}/${g}</b></div>
@@ -282,8 +306,9 @@ function numSheet(f) {
 /* ───────── 프리셋 ───────── */
 function applyPreset(id) {
   const p = PRESETS.find(x => x.id === id) || myPresets.find(x => x.id === id); if (!p) return;
-  cfg = Object.assign({}, DEF, JSON.parse(JSON.stringify(p.c)), { preset: p.id });
+  cfg = Object.assign({}, DEF, { names: [], perRound: false, rnames: [] }, JSON.parse(JSON.stringify(p.c)), { preset: p.id });
   if (!Array.isArray(cfg.names)) cfg.names = [];
+  if (!Array.isArray(cfg.rnames)) cfg.rnames = [];
   saveCfg(); renderHome(); toast(p.n + ' 불러옴');
 }
 $('presets').addEventListener('click', e => {
@@ -297,7 +322,7 @@ function savePresetSheet() {
     setTimeout(() => $('pnIn').focus(), 350);
     const ok = () => {
       const n = $('pnIn').value.trim() || '내 프리셋 ' + (myPresets.length + 1);
-      const c = Object.assign({}, cfg); delete c.preset; c.names = (cfg.names || []).slice();
+      const c = cfgCopy();
       const id = 'u' + Date.now(); myPresets.push({ id, n, c }); savePresets();
       cfg.preset = id; saveCfg(); closeSheet(); renderHome(); toast('“' + n + '” 저장됨');
     };
@@ -305,7 +330,7 @@ function savePresetSheet() {
   });
 }
 function presetsSheet() {
-  const row = (p, mine) => { const c = Object.assign({}, DEF, p.c); return `<div class="it"><button class="t" data-ap="${esc(p.id)}" style="text-align:left"><b>${esc(p.n)}${cfg.preset === p.id ? ' <span class="tag">사용 중</span>' : ''}</b><span>${presetSub(c)} · ${fm(totalOf(segs(c)))}${nameOf(c, 1) ? ' · ' + esc(nameOf(c, 1)) + ' 외' : ''}</span></button>
+  const row = (p, mine) => { const c = Object.assign({}, DEF, p.c); return `<div class="it"><button class="t" data-ap="${esc(p.id)}" style="text-align:left"><b>${esc(p.n)}${cfg.preset === p.id ? ' <span class="tag">사용 중</span>' : ''}</b><span>${presetSub(c)} · ${fm(totalOf(segs(c)))}${nameOf(c, 1) ? ' · ' + esc(nameOf(c, 1)) + ' 외' : ''}${c.perRound && c.rounds > 1 ? ' · 라운드별' : ''}</span></button>
     ${mine ? `<div class="r"><button class="ib" style="width:34px;height:34px" data-rn="${p.id}" aria-label="이름 바꾸기">${icon('edit', 'sm')}</button><button class="ib" style="width:34px;height:34px" data-ow="${p.id}" aria-label="현재 설정으로 덮어쓰기">${icon('dl', 'sm')}</button><button class="ib" style="width:34px;height:34px" data-dl="${p.id}" aria-label="삭제">${icon('trash', 'sm')}</button></div>` : ''}</div>`; };
   openSheet('프리셋', `<button class="btn pri" id="psNew">${icon('plus', 'sm')}현재 설정을 프리셋으로 저장</button>
     <div class="grp-t">내 프리셋</div>
@@ -317,7 +342,7 @@ function presetsSheet() {
       if (t.dataset.ap) { applyPreset(t.dataset.ap); closeSheet(); }
       const find = id => myPresets.find(x => x.id === id);
       if (t.dataset.rn) { const p = find(t.dataset.rn); const n = prompt('새 이름', p.n); if (n && n.trim()) { p.n = n.trim().slice(0, 20); savePresets(); renderHome(); presetsSheet(); } }
-      if (t.dataset.ow) { const p = find(t.dataset.ow); if (confirm(`“${p.n}”을(를) 지금 설정으로 바꿀까요?`)) { const c = Object.assign({}, cfg); delete c.preset; c.names = (cfg.names || []).slice(); p.c = c; cfg.preset = p.id; saveCfg(); savePresets(); renderHome(); presetsSheet(); toast('덮어썼어요'); } }
+      if (t.dataset.ow) { const p = find(t.dataset.ow); if (confirm(`“${p.n}”을(를) 지금 설정으로 바꿀까요?`)) { p.c = cfgCopy(); cfg.preset = p.id; saveCfg(); savePresets(); renderHome(); presetsSheet(); toast('덮어썼어요'); } }
       if (t.dataset.dl) { const p = find(t.dataset.dl); if (confirm(`“${p.n}” 프리셋을 지울까요?`)) { myPresets = myPresets.filter(x => x !== p); if (cfg.preset === p.id) cfg.preset = null; saveCfg(); savePresets(); renderHome(); presetsSheet(); } }
     };
   });
@@ -325,40 +350,99 @@ function presetsSheet() {
 $('bPresets').onclick = presetsSheet;
 
 /* ───────── 운동 이름 ───────── */
-function namesSheet() {
-  let focusI = -1;
-  const draw = () => {
-    $('nl').innerHTML = Array.from({ length: cfg.laps }, (_, i) => `<label class="ni"><b>${i + 1}랩</b><input data-i="${i}" maxlength="20" placeholder="예: ${EXERCISES[i % EXERCISES.length]}" value="${esc((cfg.names || [])[i] || '')}"></label>`).join('');
+function namesSheet(startLap = -1, startRound = 0) {
+  let focusI = startLap, cur = clamp(startRound, 0, Math.max(0, cfg.rounds - 1)), delMode = false;
+  const before = JSON.stringify([cfg.names, cfg.perRound, cfg.rnames]);
+  const per = () => cfg.perRound && cfg.rounds > 1;
+  // 지금 편집하는 목록 (공통 또는 선택한 라운드)
+  const arr = () => {
+    if (!per()) { cfg.names = (cfg.names || []).slice(); while (cfg.names.length < cfg.laps) cfg.names.push(''); return cfg.names; }
+    while (cfg.rnames.length < cfg.rounds) cfg.rnames.push((cfg.names || []).slice(0, cfg.laps));
+    const a = cfg.rnames[cur] = (cfg.rnames[cur] || []).slice(); while (a.length < cfg.laps) a.push(''); return a;
   };
-  openSheet('랩별 운동 이름', `<div class="sub">모든 라운드에 똑같이 적용돼요. 운동할 때 화면에 크게 보이고, 음성으로도 알려 줘요. 비워 두면 표시하지 않아요.</div>
+  const allEx = () => P.myEx.concat(EXERCISES.filter(x => !P.myEx.includes(x)));
+  const draw = () => {
+    const a = arr();
+    $('nmMode').style.display = cfg.rounds > 1 ? '' : 'none';
+    $('nmMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', (x.dataset.m === 'r') === per()));
+    $('nmTabs').style.display = per() ? '' : 'none';
+    $('nmTabs').innerHTML = per() ? Array.from({ length: cfg.rounds }, (_, r) => `<button data-rt="${r}" class="${r === cur ? 'on' : ''}">${r + 1}라운드</button>`).join('') : '';
+    $('nmCopy').style.display = per() ? '' : 'none';
+    $('nmHint').textContent = per() ? `${cur + 1}라운드에서 할 운동을 랩마다 정해요. 라운드마다 완전히 다른 운동을 할 수 있어요.`
+      : '랩마다 다른 운동을 정할 수 있어요. 모든 라운드에 똑같이 적용돼요. 비워 두면 표시하지 않아요.';
+    $('nl').innerHTML = a.slice(0, cfg.laps).map((v, i) => `<label class="ni${i === focusI ? ' f' : ''}"><b>${per() ? (cur + 1) + 'R ' : ''}${i + 1}랩</b><input data-i="${i}" maxlength="20" placeholder="예: ${EXERCISES[i % EXERCISES.length]}" value="${esc(v)}"></label>`).join('');
+    $('exChips').innerHTML = `<button class="add" id="exAdd">${icon('plus', 'sm')}직접 추가</button>`
+      + P.myEx.map(x => `<button class="mine${delMode ? ' del' : ''}" data-x="${esc(x)}" data-mine="1">${esc(x)}${delMode ? ' ×' : ''}</button>`).join('')
+      + (P.myEx.length ? `<button class="add" id="exDel">${delMode ? '완료' : '내 운동 지우기'}</button>` : '')
+      + EXERCISES.filter(x => !P.myEx.includes(x)).map(x => `<button data-x="${esc(x)}">${esc(x)}</button>`).join('');
+  };
+  const set = (i, v) => { arr()[i] = v; saveCfg(); };
+  const fill = v => {
+    const a = arr();
+    let i = focusI >= 0 && focusI < cfg.laps ? focusI : a.slice(0, cfg.laps).findIndex(x => !String(x).trim());
+    if (i < 0) i = cfg.laps - 1;
+    set(i, v); focusI = i + 1 < cfg.laps ? i + 1 : -1; draw();
+    const nx = focusI >= 0 && $('nl').querySelector(`[data-i="${focusI}"]`); if (nx) nx.scrollIntoView({ block: 'nearest' });
+  };
+  openSheet('운동 이름', `
+    <div class="seg" id="nmMode"><button data-m="s">모든 라운드 똑같이</button><button data-m="r">라운드마다 다르게</button></div>
+    <div class="seg tabs" id="nmTabs"></div>
+    <div class="sub" id="nmHint"></div>
     <div class="nl" id="nl"></div>
-    <div class="grp-t">눌러서 넣기 (선택한 칸 또는 빈칸에)</div>
-    <div class="chips" id="exChips">${EXERCISES.map(x => `<button data-x="${x}">${x}</button>`).join('')}</div>
-    <div class="row-b"><button class="btn" id="nmRand">${icon('spark', 'sm')}무작위 채우기</button><button class="btn" id="nmShuf">${icon('shuffle', 'sm')}순서 섞기</button><button class="btn dng" id="nmClr">${icon('trash', 'sm')}모두 지우기</button></div>`, () => {
+    <button class="btn" id="nmCopy">${icon('redo', 'sm')}이 라운드 운동을 모든 라운드에 복사</button>
+    <div class="grp-t">눌러서 넣기 (선택한 칸 → 다음 칸 순서로)</div>
+    <div class="chips" id="exChips"></div>
+    <div class="row-b"><button class="btn" id="nmRand">${icon('spark', 'sm')}무작위 채우기</button><button class="btn" id="nmShuf">${icon('shuffle', 'sm')}순서 섞기</button><button class="btn dng" id="nmClr">${icon('trash', 'sm')}지우기</button></div>`, () => {
     draw();
-    const set = (i, v) => { cfg.names = (cfg.names || []).slice(); while (cfg.names.length < cfg.laps) cfg.names.push(''); cfg.names[i] = v; saveCfg(); };
+    if (focusI >= 0) setTimeout(() => { const x = $('nl').querySelector(`[data-i="${focusI}"]`); if (x) { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 380);
     $('nl').addEventListener('input', e => { const i = +e.target.dataset.i; if (!isNaN(i)) set(i, e.target.value); });
-    $('nl').addEventListener('focusin', e => { const i = +e.target.dataset.i; if (!isNaN(i)) focusI = i; });
-    $('exChips').onclick = e => {
-      const b = e.target.closest('[data-x]'); if (!b) return;
-      let i = focusI >= 0 && focusI < cfg.laps ? focusI : Array.from({ length: cfg.laps }, (_, k) => k).find(k => !nameOf(cfg, k + 1));
-      if (i == null) i = cfg.laps - 1;
-      set(i, b.dataset.x); draw(); focusI = i + 1 < cfg.laps ? i + 1 : -1;
+    $('nl').addEventListener('focusin', e => { const i = +e.target.dataset.i; if (!isNaN(i)) { focusI = i; $('nl').querySelectorAll('.ni').forEach((x, k) => x.classList.toggle('f', k === i)); } });
+    $('nmMode').onclick = e => {
+      const b = e.target.closest('[data-m]'); if (!b) return;
+      const want = b.dataset.m === 'r'; if (want === per()) return;
+      if (want) {
+        // 처음 바꿀 때는 공통 이름을 라운드마다 복사해 두고 고친다
+        if (!cfg.rnames.some(a => Array.isArray(a) && a.some(x => String(x).trim()))) cfg.rnames = Array.from({ length: cfg.rounds }, () => (cfg.names || []).slice(0, cfg.laps));
+        cur = 0;
+      }
+      cfg.perRound = want; saveCfg(); focusI = -1; draw();
     };
-    $('nmRand').onclick = () => { const pool = EXERCISES.slice().sort(() => Math.random() - .5); cfg.names = Array.from({ length: cfg.laps }, (_, i) => pool[i % pool.length]); saveCfg(); draw(); };
-    $('nmShuf').onclick = () => { const a = Array.from({ length: cfg.laps }, (_, i) => (cfg.names || [])[i] || ''); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } cfg.names = a; saveCfg(); draw(); };
-    $('nmClr').onclick = () => { if (confirm('운동 이름을 모두 지울까요?')) { cfg.names = []; saveCfg(); draw(); } };
+    $('nmTabs').onclick = e => { const b = e.target.closest('[data-rt]'); if (b) { cur = +b.dataset.rt; focusI = -1; draw(); } };
+    $('nmCopy').onclick = () => {
+      if (!confirm(`${cur + 1}라운드 운동을 다른 모든 라운드에 똑같이 넣을까요?`)) return;
+      const a = arr().slice(0, cfg.laps); cfg.rnames = Array.from({ length: cfg.rounds }, () => a.slice()); saveCfg(); draw(); toast('모든 라운드에 복사했어요');
+    };
+    $('exChips').onclick = e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.id === 'exAdd') {
+        const n = (prompt('추가할 운동 이름') || '').trim().slice(0, 20); if (!n) return;
+        if (!P.myEx.includes(n)) { P.myEx.unshift(n); saveP(); }
+        fill(n); return;
+      }
+      if (t.id === 'exDel') { delMode = !delMode; draw(); return; }
+      if (delMode && t.dataset.mine) { P.myEx = P.myEx.filter(x => x !== t.dataset.x); saveP(); if (!P.myEx.length) delMode = false; draw(); return; }
+      if (t.dataset.x) fill(t.dataset.x);
+    };
+    $('nmRand').onclick = () => { const pool = allEx().sort(() => Math.random() - .5), a = arr(); for (let i = 0; i < cfg.laps; i++) a[i] = pool[i % pool.length]; saveCfg(); focusI = -1; draw(); };
+    $('nmShuf').onclick = () => { const a = arr(); for (let i = cfg.laps - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } saveCfg(); draw(); };
+    $('nmClr').onclick = () => { if (confirm(per() ? `${cur + 1}라운드 운동 이름을 지울까요?` : '운동 이름을 모두 지울까요?')) { const a = arr(); for (let i = 0; i < a.length; i++) a[i] = ''; saveCfg(); focusI = -1; draw(); } };
   });
-  onSheetClose = () => { if (cfg.preset && myPresets.every(p => p.id !== cfg.preset)) { const p = PRESETS.find(x => x.id === cfg.preset); if (p && JSON.stringify((p.c.names || []).filter(Boolean)) !== JSON.stringify((cfg.names || []).slice(0, cfg.laps).filter(Boolean))) cfg.preset = null; } saveCfg(); renderHome(); };
+  onSheetClose = () => { if (JSON.stringify([cfg.names, cfg.perRound, cfg.rnames]) !== before) cfg.preset = null; saveCfg(); renderHome(); };
 }
-$('bNames').onclick = namesSheet;
+$('bNames').addEventListener('click', e => {
+  const c = e.target.closest('[data-nl]');
+  if (c) { e.stopPropagation(); namesSheet(+c.dataset.nl, +c.dataset.nr); }
+});
+$('bNames').onclick = e => { if (!e.target.closest('[data-nl]')) namesSheet(); };
 
 /* ───────── 앱 설정 ───────── */
 const swRow = (k, t, d) => `<button class="it" data-sw="${k}"><div class="t"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div><span class="sw${P[k] ? ' on' : ''}"></span></button>`;
 const segRow = (k, t, opts, d) => `<div class="it col"><div class="t"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div><div class="seg">${opts.map(([v, n]) => `<button data-sg="${k}" data-val="${v}" class="${String(P[k]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
 const rangeRow = (k, t, min, max, st, fmt) => `<div class="it col"><div class="t" style="display:flex;justify-content:space-between"><b>${t}</b><span class="r" id="rv_${k}">${fmt(P[k])}</span></div><input type="range" data-rg="${k}" min="${min}" max="${max}" step="${st}" value="${P[k]}"></div>`;
 function prefsSheet() {
-  const vOpts = voices.length ? `<option value="">기본 한국어 음성</option>` + voices.map(v => `<option value="${esc(v.voiceURI)}"${v.voiceURI === P.voiceURI ? ' selected' : ''}>${esc(v.name)}</option>`).join('') : '<option value="">기본 음성</option>';
+  const vOpts = `<option value="">자동 (${P.vgender === 'male' ? '남자' : '여자'} 목소리)</option>` + voices.map(v => `<option value="${esc(v.voiceURI)}"${v.voiceURI === P.voiceURI ? ' selected' : ''}>${esc(v.name)}${voiceTag(v)}</option>`).join('');
+  const hasMale = voices.some(isMale);
+  const gDesc = P.vgender === 'male' ? (hasMale ? '이 기기의 남자 목소리로 안내해요' : '이 기기에는 남자 목소리가 없어서, 기본 목소리를 낮은 톤으로 바꿔 읽어요') : '';
   const keep = $('shB').scrollTop;
   openSheet('설정', `
     <div class="grp-t">음성 안내</div>
@@ -370,7 +454,9 @@ function prefsSheet() {
       ${swRow('ten', '10초 남음 알림', '20초 이상인 구간에서 10초 남았을 때')}
       ${swRow('cheer', '응원 멘트', '운동 중 “조금만 더!” 같은 응원을 해 줘요')}
       ${segRow('count', '마지막 3초 카운트다운', [['beep', '삐 소리'], ['voice', '셋 둘 하나'], ['both', '둘 다']])}
-      <div class="it col"><div class="t"><b>목소리</b></div><select class="inp" id="vSel">${vOpts}</select></div>
+      ${segRow('vgender', '목소리', [['female', '여자'], ['male', '남자']], gDesc)}
+      <div class="it col"><div class="t"><b>목소리 직접 고르기</b><span>이 기기에 있는 한국어 목소리 ${voices.length}개</span></div><select class="inp" id="vSel">${vOpts}</select></div>
+      ${rangeRow('pitch', '목소리 높낮이', .5, 1.5, .05, v => (+v).toFixed(2))}
       ${rangeRow('rate', '말하기 속도', .6, 1.6, .05, v => (+v).toFixed(2) + '배')}
       ${rangeRow('vvol', '음성 크기', .1, 1, .05, v => Math.round(v * 100) + '%')}
       <button class="it" id="vTest"><div class="t"><b>음성 · 소리 들어 보기</b></div><span class="r">${icon('vol', 'sm')}</span></button>
@@ -413,12 +499,17 @@ function prefsSheet() {
     b.onclick = e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.sw) { P[t.dataset.sw] = !P[t.dataset.sw]; saveP(); t.querySelector('.sw').classList.toggle('on', P[t.dataset.sw]); applyTheme(); renderVoiceBtns(); if (t.dataset.sw === 'voice' && P.voice) say('음성 안내를 켰어요'); return; }
-      if (t.dataset.sg) { const k = t.dataset.sg, v = t.dataset.val; P[k] = v; saveP(); t.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); applyTheme(); if (k === 'sound') play('work'); return; }
+      if (t.dataset.sg) {
+        const k = t.dataset.sg, v = t.dataset.val; P[k] = v; saveP(); t.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === t)); applyTheme();
+        if (k === 'sound') play('work');
+        if (k === 'vgender') { P.voiceURI = ''; saveP(); prefsSheet(); say(v === 'male' ? '남자 목소리로 안내할게요' : '여자 목소리로 안내할게요'); }
+        return;
+      }
       if (t.dataset.ac) { P.accent = t.dataset.ac; saveP(); applyTheme(); prefsSheet(); return; }
-      if (t.id === 'vTest') { audioInit(); play('work'); say('셋, 둘, 하나. ' + (nameOf(cfg, 1) || '스쿼트') + ', 시작'); }
+      if (t.id === 'vTest') { audioInit(); play('work'); say('셋, 둘, 하나. ' + (nameOf(cfg, 1) || '스쿼트') + ', 시작. 절반 왔어요'); }
       if (t.id === 'dExp') exportBackup();
       if (t.id === 'dImp') $('fileIn').click();
-      if (t.id === 'dReset') { if (confirm('시간과 횟수를 클래식 타바타로 되돌릴까요? (운동 이름은 그대로)')) { const n = cfg.names; cfg = Object.assign({}, DEF, { names: n }); saveCfg(); renderHome(); toast('되돌렸어요'); } }
+      if (t.id === 'dReset') { if (confirm('시간과 횟수를 클래식 타바타로 되돌릴까요? (운동 이름은 그대로)')) { const { names, perRound, rnames } = cfg; cfg = Object.assign({}, DEF, { names, perRound, rnames }); saveCfg(); renderHome(); toast('되돌렸어요'); } }
       if (t.id === 'dWipe') { if (confirm('기록·프리셋·설정을 모두 지울까요? 되돌릴 수 없어요.')) { Object.values(K).forEach(LS.del); location.reload(); } }
       if (t.id === 'gFeat') featuresSheet();
       if (t.id === 'gHelp') helpSheet();
@@ -426,13 +517,14 @@ function prefsSheet() {
     b.oninput = e => {
       const r = e.target.dataset && e.target.dataset.rg; if (!r) return;
       P[r] = +e.target.value; saveP();
-      const f = { rate: v => (+v).toFixed(2) + '배', vvol: v => Math.round(v * 100) + '%', vol: v => Math.round(v * 100) + '%', kg: v => v + 'kg', goal: v => '주 ' + v + '회' }[r];
+      const f = { pitch: v => (+v).toFixed(2), rate: v => (+v).toFixed(2) + '배', vvol: v => Math.round(v * 100) + '%', vol: v => Math.round(v * 100) + '%', kg: v => v + 'kg', goal: v => '주 ' + v + '회' }[r];
       $('rv_' + r).textContent = f(P[r]);
     };
     b.onchange = e => {
       if (e.target.id === 'vSel') { P.voiceURI = e.target.value; saveP(); say('이 목소리로 안내할게요'); }
       if (e.target.dataset && e.target.dataset.rg === 'vol') play('tick');
       if (e.target.dataset && e.target.dataset.rg === 'rate') say('이 속도로 말할게요');
+      if (e.target.dataset && e.target.dataset.rg === 'pitch') say('이 높이로 말할게요');
     };
   });
   onSheetClose = renderHome;
@@ -575,9 +667,9 @@ function startLoop() {
 function stopLoop() { clearInterval(iv); cancelAnimationFrame(raf); }
 
 function annText(i) {
-  const c = E.cfg, s = E.S[i], L = P.lastRound, nm = l => nameOf(c, l);
+  const c = E.cfg, s = E.S[i], L = P.lastRound, nm = (l, r = s.r || 1) => nameOf(c, l, r);
   switch (s.type) {
-    case 'prep': { const x = nm(1); return '운동 준비' + (x ? '. 첫 운동은 ' + x : ''); }
+    case 'prep': { const x = nm(1, 1); return '운동 준비' + (x ? '. 첫 운동은 ' + x : ''); }
     case 'work': {
       const p = [], lastR = c.rounds > 1 && s.r === c.rounds, lastL = c.laps > 1 && s.l === c.laps && s.r === c.rounds;
       if (s.l === 1 && c.rounds > 1) p.push(L && lastR ? '마지막 라운드' : s.r + '라운드');
@@ -589,7 +681,7 @@ function annText(i) {
       const nx = nm(s.l + 1), nl = L && c.laps > 1 && s.r === c.rounds && s.l + 1 === c.laps;
       return nl ? '휴식. 다음이 마지막이에요' + (nx ? '. ' + nx : '') : '휴식' + (nx ? '. 다음은 ' + nx : '');
     }
-    case 'rr': { const left = c.rounds - s.r; return '라운드 휴식. ' + (L && left === 1 ? '다음이 마지막 라운드예요' : left + '라운드 남았어요'); }
+    case 'rr': { const left = c.rounds - s.r, x = nm(1, s.r + 1); return '라운드 휴식. ' + (L && left === 1 ? '다음이 마지막 라운드예요' : left + '라운드 남았어요') + (x ? '. 첫 운동은 ' + x : ''); }
     case 'cool': return '쿨다운. 수고했어요. 천천히 호흡하세요';
   }
   return '';
@@ -601,12 +693,12 @@ function enterSeg(announce) {
   E.f = {}; E.lastSec = null;
   $('timer').style.setProperty('--ph', m.c);
   $('tPh').textContent = m.n;
-  const nm = l => nameOf(c, l);
+  const nm = (l, r = s.r || 1) => nameOf(c, l, r);
   let t = '';
   if (s.type === 'work') t = nm(s.l);
   else if (s.type === 'rest') t = nm(s.l + 1) ? '다음 · ' + nm(s.l + 1) : '';
-  else if (s.type === 'prep') t = nm(1) ? '첫 운동 · ' + nm(1) : '';
-  else if (s.type === 'rr') t = nm(1) ? '다음 · ' + nm(1) : '';
+  else if (s.type === 'prep') t = nm(1, 1) ? '첫 운동 · ' + nm(1, 1) : '';
+  else if (s.type === 'rr') t = nm(1, s.r + 1) ? '다음 · ' + nm(1, s.r + 1) : '';
   $('tNm').textContent = t;
   const lastR = s.r === c.rounds && c.rounds > 1;
   const R = c.rounds > 1 ? (lastR ? '마지막 라운드 · ' : `라운드 ${s.r}/${c.rounds} · `) : '';
@@ -618,7 +710,7 @@ function enterSeg(announce) {
     d.className = (s.type === 'rr' || s.type === 'cool' || n < l || (n === l && s.type === 'rest')) ? 'd' : (s.type === 'prep' ? '' : (n === l ? 'c' : ''));
   });
   const nx = E.S[E.idx + 1];
-  $('tNx').textContent = nx ? `다음 · ${nx.type === 'work' ? (nm(nx.l) || '운동') : META[nx.type].n} ${fmS(nx.d)}` : '마지막 구간';
+  $('tNx').textContent = nx ? `다음 · ${nx.type === 'work' ? (nm(nx.l, nx.r) || '운동') : META[nx.type].n} ${fmS(nx.d)}` : '마지막 구간';
   if (!announce) return;
   // 특별한 순간 표시
   if (P.lastRound) {
@@ -918,7 +1010,9 @@ function helpSheet() {
     <li><b>안드로이드</b>: Chrome으로 열고 → 메뉴(⋮) → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b></li>
     <li>한 번 열어 두면 인터넷이 없어도 실행돼요.</li></ul>
     <h3>운동하기</h3>
-    <ul><li>프리셋을 고르거나 칸마다 <b>− +</b> 로 시간을 맞춰요. 버튼을 <b>길게 누르면</b> 빠르게 바뀌고, <b>숫자를 누르면</b> 직접 입력할 수 있어요.</li>
+    <ul><li><b>운동 이름</b>에서 랩마다 다른 운동을 정하고, 라운드가 2개 이상이면 <b>라운드마다 다르게</b>를 골라 라운드별로 모두 따로 정할 수 있어요.</li>
+    <li><b>설정 → 목소리</b>에서 여자/남자 목소리를 고를 수 있어요. 기기에 남자 목소리가 없으면 기본 목소리를 낮은 톤으로 읽어요.</li>
+    <li>프리셋을 고르거나 칸마다 <b>− +</b> 로 시간을 맞춰요. 버튼을 <b>길게 누르면</b> 빠르게 바뀌고, <b>숫자를 누르면</b> 직접 입력할 수 있어요.</li>
     <li>운동 중 <b>가운데 원을 누르면</b> 일시정지/계속, <b>+10</b> 은 지금 구간에 10초를 더해요.</li>
     <li>전체 운동의 <b>절반</b>이 되면 “절반 왔어요”, <b>마지막 라운드</b>와 <b>마지막 운동</b> 직전에도 알려 줘요.</li>
     <li>자물쇠 버튼으로 화면을 잠그면 실수로 눌리지 않아요. 아래 알약을 길게 누르면 풀려요.</li>
@@ -938,7 +1032,7 @@ const FEATURES = [
     '마지막 랩 직전 휴식에서 “다음이 마지막이에요” 예고', '라운드 휴식 때 남은 라운드 수 안내', '휴식 중 다음 운동 이름 미리 안내', '준비 시간에 첫 운동 이름 안내',
     '운동 시작 때 운동 이름과 라운드 번호 안내', '마지막 3초 “셋, 둘, 하나” 음성 카운트다운 (선택)', '20초 이상 구간에서 “10초 남았어요” (선택)', '운동 구간마다 “절반” 알림 (선택)',
     '운동 중 응원 멘트 (선택)', '완료 때 총 운동 시간을 읽어 주는 마무리 안내', '일시정지 · 다시 시작 음성 안내', '한국어 목소리 고르기', '말하기 속도 조절', '음성 크기 조절',
-    '음성 · 소리 미리 듣기 버튼', '홈 · 타이머 화면에서 바로 음성 켜고 끄기']],
+    '음성 · 소리 미리 듣기 버튼', '남자 목소리 (기기에 없으면 낮은 톤으로 바꿔 읽기)', '목소리 높낮이 조절', '라운드 휴식 때 다음 라운드 첫 운동 안내', '홈 · 타이머 화면에서 바로 음성 켜고 끄기']],
   ['소리 · 진동', ['알림음 4가지 (기본 · 부드럽게 · 디지털 · 종소리)', '알림음 끄기 (음성만)', '알림음 크기 조절', '운동 / 휴식 시작음 구분', '마지막 3초 삐 소리',
     '절반 지점 알림음', '완료 축하 멜로디', '구간 전환 진동 (안드로이드)', '카운트다운 진동', '버튼 누를 때 짧은 진동 (끄기 가능)']],
   ['타이머 화면', ['구간 색깔이 바뀌는 큰 진행 링', '링이 줄어들기 / 채워지기 선택', '마지막 3초 링이 두근거리는 효과', '구간이 바뀔 때 화면 번쩍임 (끄기 가능)', '운동 이름을 화면에 크게 표시',
@@ -950,7 +1044,8 @@ const FEATURES = [
   ['설정 · 프리셋', ['기본 프리셋 10가지 (클래식 · 입문 · 더블 · HIIT · 유산소 · 복근 · 서킷 · EMOM · 플랭크 · 스트레칭)', '내 프리셋 저장', '내 프리셋 이름 바꾸기', '내 프리셋 덮어쓰기', '내 프리셋 삭제',
     '사용 중인 프리셋 표시', '− + 길게 누르면 빠르게 바뀜', '숫자를 눌러 분 · 초 직접 입력', '라운드 사이 휴식 · 준비 · 쿨다운 따로 설정', '전체 소요 시간 자동 계산',
     '종료 예정 시각 표시', '예상 소모 칼로리 표시', '순수 운동 시간 표시', '일정 미리보기 타임라인과 색상 설명', '설정 자동 저장', '운동 설정 처음으로 되돌리기']],
-  ['운동 이름', ['랩마다 운동 이름 입력', '자주 하는 운동 28가지 눌러서 넣기', '무작위로 채우기', '순서 섞기', '모두 지우기', '홈에서 이름 한눈에 보기']],
+  ['운동 이름', ['랩마다 다른 운동 이름 입력', '라운드마다 완전히 다른 운동 지정 (라운드 × 랩 전부 따로)', '라운드 탭으로 라운드별 편집', '한 라운드 운동을 모든 라운드에 복사', '내 운동 직접 추가 · 지우기',
+    '자주 하는 운동 28가지 눌러서 넣기 (다음 칸으로 자동 이동)', '무작위로 채우기', '순서 섞기', '지우기', '홈에서 이름 한눈에 보기', '홈에서 랩을 누르면 그 칸 바로 편집']],
   ['기록 · 통계', ['운동 자동 기록 (중간에 끝내도 저장)', '연속 운동 일수', '이번 주 횟수 · 시간', '주간 목표와 진행 링', '최근 7일 막대 그래프', '월별 달력 (운동량 색깔 표시)',
     '지난 운동 목록', '기록 하나씩 지우기', '운동 후 난이도 평가 (5단계)', '운동 메모 남기기', '완료 화면 요약 (시간 · 순수 운동 · 칼로리 · 연속)', '완료 축하 꽃가루',
     '운동 결과 공유하기 (공유 · 복사)', '기록 CSV 내보내기 (엑셀)', '몸무게로 칼로리 계산']],
