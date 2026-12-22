@@ -1,6 +1,6 @@
 'use strict';
 /* 타바타 타이머 — 모든 정보는 이 기기 안(localStorage)에만 저장한다 */
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 const $ = id => document.getElementById(id);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -224,7 +224,7 @@ function renderHome() {
   // 운동 이름 미리보기
   const per = cfg.perRound && cfg.rounds > 1, rs = per ? cfg.rounds : 1;
   const any = Array.from({ length: rs }, (_, r) => Array.from({ length: cfg.laps }, (_, i) => nameOf(cfg, i + 1, r + 1))).flat().some(Boolean);
-  $('namesH').textContent = per ? '운동 이름 · 라운드마다 다르게' : '랩별 운동 이름';
+  $('namesH').textContent = per ? '운동 이름 · 라운드마다 다르게' : '운동 이름 · 랩마다 · 라운드마다';
   $('namesP').innerHTML = !any ? '<em>랩마다 할 운동을 정해 두면 화면과 음성으로 알려 줘요</em>'
     : Array.from({ length: rs }, (_, r) => (per ? `<div class="nr">${r + 1}R</div>` : '') + Array.from({ length: cfg.laps }, (_, i) => {
       const n = nameOf(cfg, i + 1, r + 1);
@@ -352,7 +352,7 @@ $('bPresets').onclick = presetsSheet;
 /* ───────── 운동 이름 ───────── */
 function namesSheet(startLap = -1, startRound = 0) {
   let focusI = startLap, cur = clamp(startRound, 0, Math.max(0, cfg.rounds - 1)), delMode = false;
-  const before = JSON.stringify([cfg.names, cfg.perRound, cfg.rnames]);
+  const snap = () => JSON.stringify([cfg.names, cfg.perRound, cfg.rnames, cfg.laps, cfg.rounds]), before = snap();
   const per = () => cfg.perRound && cfg.rounds > 1;
   // 지금 편집하는 목록 (공통 또는 선택한 라운드)
   const arr = () => {
@@ -363,12 +363,13 @@ function namesSheet(startLap = -1, startRound = 0) {
   const allEx = () => P.myEx.concat(EXERCISES.filter(x => !P.myEx.includes(x)));
   const draw = () => {
     const a = arr();
-    $('nmMode').style.display = cfg.rounds > 1 ? '' : 'none';
+    $('nmLaps').textContent = cfg.laps + '랩'; $('nmRounds').textContent = cfg.rounds + '라운드';
+    $('nmCnt').querySelectorAll('[data-c]').forEach(x => { const f = FIELDS.find(f => f.k === x.dataset.c), v = cfg[f.k]; x.disabled = +x.dataset.d < 0 ? v <= f.min : v >= f.max; });
     $('nmMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', (x.dataset.m === 'r') === per()));
     $('nmTabs').style.display = per() ? '' : 'none';
     $('nmTabs').innerHTML = per() ? Array.from({ length: cfg.rounds }, (_, r) => `<button data-rt="${r}" class="${r === cur ? 'on' : ''}">${r + 1}라운드</button>`).join('') : '';
     $('nmCopy').style.display = per() ? '' : 'none';
-    $('nmHint').textContent = per() ? `${cur + 1}라운드에서 할 운동을 랩마다 정해요. 라운드마다 완전히 다른 운동을 할 수 있어요.`
+    $('nmHint').textContent = cfg.rounds < 2 ? '지금은 1라운드예요. 랩마다 다른 운동을 정할 수 있고, 라운드를 늘리면 라운드마다 다른 운동도 정할 수 있어요.' : per() ? `${cur + 1}라운드에서 할 운동을 랩마다 정해요. 라운드마다 완전히 다른 운동을 할 수 있어요.`
       : '랩마다 다른 운동을 정할 수 있어요. 모든 라운드에 똑같이 적용돼요. 비워 두면 표시하지 않아요.';
     $('nl').innerHTML = a.slice(0, cfg.laps).map((v, i) => `<label class="ni${i === focusI ? ' f' : ''}"><b>${per() ? (cur + 1) + 'R ' : ''}${i + 1}랩</b><input data-i="${i}" maxlength="20" placeholder="예: ${EXERCISES[i % EXERCISES.length]}" value="${esc(v)}"></label>`).join('');
     $('exChips').innerHTML = `<button class="add" id="exAdd">${icon('plus', 'sm')}직접 추가</button>`
@@ -385,6 +386,10 @@ function namesSheet(startLap = -1, startRound = 0) {
     const nx = focusI >= 0 && $('nl').querySelector(`[data-i="${focusI}"]`); if (nx) nx.scrollIntoView({ block: 'nearest' });
   };
   openSheet('운동 이름', `
+    <div class="cnt" id="nmCnt">
+      <div><span class="cap">랩 수 (라운드당)</span><div class="row"><button class="st" data-c="laps" data-d="-1" aria-label="랩 줄이기">−</button><b id="nmLaps"></b><button class="st" data-c="laps" data-d="1" aria-label="랩 늘리기">+</button></div></div>
+      <div><span class="cap">라운드 수</span><div class="row"><button class="st" data-c="rounds" data-d="-1" aria-label="라운드 줄이기">−</button><b id="nmRounds"></b><button class="st" data-c="rounds" data-d="1" aria-label="라운드 늘리기">+</button></div></div>
+    </div>
     <div class="seg" id="nmMode"><button data-m="s">모든 라운드 똑같이</button><button data-m="r">라운드마다 다르게</button></div>
     <div class="seg tabs" id="nmTabs"></div>
     <div class="sub" id="nmHint"></div>
@@ -400,12 +405,24 @@ function namesSheet(startLap = -1, startRound = 0) {
     $('nmMode').onclick = e => {
       const b = e.target.closest('[data-m]'); if (!b) return;
       const want = b.dataset.m === 'r'; if (want === per()) return;
+      if (want && cfg.rounds < 2) {
+        if (!confirm('라운드마다 다른 운동을 하려면 라운드가 2개 이상이어야 해요. 라운드를 2개로 늘릴까요?')) return;
+        cfg.rounds = 2;
+      }
       if (want) {
         // 처음 바꿀 때는 공통 이름을 라운드마다 복사해 두고 고친다
         if (!cfg.rnames.some(a => Array.isArray(a) && a.some(x => String(x).trim()))) cfg.rnames = Array.from({ length: cfg.rounds }, () => (cfg.names || []).slice(0, cfg.laps));
         cur = 0;
       }
       cfg.perRound = want; saveCfg(); focusI = -1; draw();
+    };
+    $('nmCnt').onclick = e => {
+      const b = e.target.closest('[data-c]'); if (!b || b.disabled) return;
+      const f = FIELDS.find(f => f.k === b.dataset.c);
+      cfg[f.k] = clamp(cfg[f.k] + (+b.dataset.d), f.min, f.max);
+      if (f.k === 'rounds' && cur >= cfg.rounds) cur = cfg.rounds - 1;
+      if (f.k === 'laps' && focusI >= cfg.laps) focusI = -1;
+      saveCfg(); draw();
     };
     $('nmTabs').onclick = e => { const b = e.target.closest('[data-rt]'); if (b) { cur = +b.dataset.rt; focusI = -1; draw(); } };
     $('nmCopy').onclick = () => {
@@ -427,7 +444,7 @@ function namesSheet(startLap = -1, startRound = 0) {
     $('nmShuf').onclick = () => { const a = arr(); for (let i = cfg.laps - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } saveCfg(); draw(); };
     $('nmClr').onclick = () => { if (confirm(per() ? `${cur + 1}라운드 운동 이름을 지울까요?` : '운동 이름을 모두 지울까요?')) { const a = arr(); for (let i = 0; i < a.length; i++) a[i] = ''; saveCfg(); focusI = -1; draw(); } };
   });
-  onSheetClose = () => { if (JSON.stringify([cfg.names, cfg.perRound, cfg.rnames]) !== before) cfg.preset = null; saveCfg(); renderHome(); };
+  onSheetClose = () => { if (snap() !== before) cfg.preset = null; saveCfg(); renderHome(); };
 }
 $('bNames').addEventListener('click', e => {
   const c = e.target.closest('[data-nl]');
@@ -1044,7 +1061,7 @@ const FEATURES = [
   ['설정 · 프리셋', ['기본 프리셋 10가지 (클래식 · 입문 · 더블 · HIIT · 유산소 · 복근 · 서킷 · EMOM · 플랭크 · 스트레칭)', '내 프리셋 저장', '내 프리셋 이름 바꾸기', '내 프리셋 덮어쓰기', '내 프리셋 삭제',
     '사용 중인 프리셋 표시', '− + 길게 누르면 빠르게 바뀜', '숫자를 눌러 분 · 초 직접 입력', '라운드 사이 휴식 · 준비 · 쿨다운 따로 설정', '전체 소요 시간 자동 계산',
     '종료 예정 시각 표시', '예상 소모 칼로리 표시', '순수 운동 시간 표시', '일정 미리보기 타임라인과 색상 설명', '설정 자동 저장', '운동 설정 처음으로 되돌리기']],
-  ['운동 이름', ['랩마다 다른 운동 이름 입력', '라운드마다 완전히 다른 운동 지정 (라운드 × 랩 전부 따로)', '라운드 탭으로 라운드별 편집', '한 라운드 운동을 모든 라운드에 복사', '내 운동 직접 추가 · 지우기',
+  ['운동 이름', ['랩마다 다른 운동 이름 입력', '라운드마다 완전히 다른 운동 지정 (라운드 × 랩 전부 따로)', '운동 이름 화면에서 랩 수 · 라운드 수 바로 바꾸기', '라운드 탭으로 라운드별 편집', '한 라운드 운동을 모든 라운드에 복사', '내 운동 직접 추가 · 지우기',
     '자주 하는 운동 28가지 눌러서 넣기 (다음 칸으로 자동 이동)', '무작위로 채우기', '순서 섞기', '지우기', '홈에서 이름 한눈에 보기', '홈에서 랩을 누르면 그 칸 바로 편집']],
   ['기록 · 통계', ['운동 자동 기록 (중간에 끝내도 저장)', '연속 운동 일수', '이번 주 횟수 · 시간', '주간 목표와 진행 링', '최근 7일 막대 그래프', '월별 달력 (운동량 색깔 표시)',
     '지난 운동 목록', '기록 하나씩 지우기', '운동 후 난이도 평가 (5단계)', '운동 메모 남기기', '완료 화면 요약 (시간 · 순수 운동 · 칼로리 · 연속)', '완료 축하 꽃가루',

@@ -340,3 +340,8 @@ html[data-theme=light] .link,html[data-theme=light] .eyebrow,html[data-theme=lig
 .chips button.add{background:transparent;border:1px dashed var(--mut2);color:var(--ac);display:inline-flex;align-items:center;gap:4px}
 .chips button.mine{background:color-mix(in srgb,var(--ac) 16%,var(--sf2))}
 .chips button.del{color:#ff6b6b}
+.cnt{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cnt>div{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.cnt .row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cnt b{font-family:var(--num);font-size:20px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cnt .st{width:34px;height:34px;font-size:18px}
