@@ -495,6 +495,7 @@ function makeQ(w, cfg, poolIds) {
   let t = cfg.fmt === 'mix' ? pick(FM) : cfg.fmt === 'mcox' ? pick(['mc', 'mc', 'ox']) : cfg.fmt;
   if (t === 'listen' && !Speech.available()) t = 'mc';
   let dir = cfg.dir === 'mix' ? pick(['ek', 'ke']) : cfg.dir;
+  if ((t === 'spell' || t === 'tiles') && /[^a-z]/i.test(w.en)) t = 'input'; // 숙어·하이픈 등은 직접 입력으로
   if (t === 'spell' || t === 'tiles') dir = 'ke';
   if (t === 'listen') dir = 'ek';
   const q = { id: w.id, t, dir };
@@ -816,8 +817,8 @@ async function lloop() {
 async function lplay(w, my) {
   const c = S.lcfg, alive = () => L && my === L.run && L.playing;
   const en = async () => {
-    if (!await Speech.say([{ t: w.en, l: 'en' }]) || !alive()) return false;
-    if (c.spell) { if (!await Speech.say([{ t: w.en.toUpperCase().split('').join('. '), l: 'en' }], { rate: Math.min(S.set.rate, .9) }) || !alive()) return false; }
+    if (!await Speech.say([{ t: w.spk, l: 'en' }]) || !alive()) return false;
+    if (c.spell) { if (!await Speech.say([{ t: w.spk.toUpperCase().split('').join('. '), l: 'en' }], { rate: Math.min(S.set.rate, .9) }) || !alive()) return false; }
     return true;
   };
   const ko = async () => { L.show = true; $('#pm')?.classList.remove('mask'); return (await Speech.say([{ t: w.say, l: 'ko' }])) && alive(); };
@@ -994,7 +995,7 @@ AFTER.feats = () => {
 };
 SCR.about = () => `<div class="card"><h2>차에서 단어</h2><p class="mut" style="margin-top:4px">버전 ${VERSION}</p>
   <div class="stack sm" style="margin-top:12px">
-  <p>단어: ${W.length}개 · No.${W[0].id} ~ ${W[W.length - 1].id} · DAY ${pad(DAYS[0])} ~ DAY ${pad(DAYS[DAYS.length - 1])} (DAY 02~15는 40개, 16~35는 30개, 36~40은 20개)</p>
+  <p>단어: ${W.length}개 · No.${W[0].id} ~ ${W[W.length - 1].id} · DAY ${pad(DAYS[0])} ~ DAY ${pad(DAYS[DAYS.length - 1])} (DAY 02~15·41~50은 40개, 16~35는 30개, 36~40은 20개, 51~60은 숙어 30개)</p>
   <p>사진에서 글자가 잘려 일부 뜻을 추정해 채운 단어: ${W.filter(w => w.guess).length}개 (단어 화면에 표시)</p>
   <p>헷갈리는 단어 묶음: ${CONF.length}개 · 업적: ${BADGES.length}개 · 기능: 200가지</p>
   <p>저장된 학습 데이터: ${(JSON.stringify(S).length / 1024).toFixed(1)}KB · 학습 기록 ${Object.keys(S.w).length}단어 · 시험 ${S.tests.length}회</p>
@@ -1028,7 +1029,7 @@ SCR.ideas = () => {
 
 /* ===== 첫 실행 안내 ===== */
 const ONB = [
-  ['반가워요!', `DAY 02 ~ DAY 40의 ${W.length}단어를 휴대폰으로 학습하고 시험 보는 앱이에요. 아래 탭에서 홈 · 학습 · 시험 · 듣기 · 더보기로 이동해요.`],
+  ['반가워요!', `DAY 02 ~ DAY 60의 ${W.length}단어·숙어를 휴대폰으로 학습하고 시험 보는 앱이에요. 아래 탭에서 홈 · 학습 · 시험 · 듣기 · 더보기로 이동해요.`],
   ['범위부터 고르세요', '학습·시험·듣기 화면 맨 위 노란 숫자가 있는 상자를 누르면 DAY를 여러 개 골라 묶을 수 있어요.'],
   ['차에서는 듣기 탭', '시작만 눌러 두면 영어 → 뜻을 계속 읽어 줘요. 운전 중에는 화면을 만지지 마세요!']
 ];

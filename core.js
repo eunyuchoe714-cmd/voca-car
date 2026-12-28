@@ -9,12 +9,12 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const pad = n => String(n).padStart(2, '0');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CIRC = '①②③④⑤⑥⑦⑧';
-const POSL = { 동: '동사', 명: '명사', 형: '형용사', 부: '부사', 전: '전치사', 접: '접속사' };
-const DAYS = Array.from({ length: 39 }, (_, i) => i + 2); // DAY 02 ~ DAY 40
-const DAY_GROUPS = [[2, 10], [11, 20], [21, 30], [31, 40]];
-// DAY 01~15는 40개씩(~0600), DAY 16~35는 30개씩(~1200), DAY 36~40은 20개씩(~1300)
-const dayOf = n => n <= 600 ? Math.floor((n - 1) / 40) + 1 : n <= 1200 ? 16 + Math.floor((n - 601) / 30) : 36 + Math.floor((n - 1201) / 20);
-const VERSION = '1.2.1';
+const POSL = { 동: '동사', 명: '명사', 형: '형용사', 부: '부사', 전: '전치사', 접: '접속사', 숙: '숙어' };
+const DAYS = Array.from({ length: 59 }, (_, i) => i + 2); // DAY 02 ~ DAY 60
+const DAY_GROUPS = [[2, 10], [11, 20], [21, 30], [31, 40], [41, 50], [51, 60]];
+// DAY 01~15: 40개씩(~0600) · 16~35: 30개씩(~1200) · 36~40: 20개씩(~1300) · 41~50: 40개씩(~1700) · 51~60 숙어: 30개씩(~2000)
+const dayOf = n => n <= 600 ? Math.floor((n - 1) / 40) + 1 : n <= 1200 ? 16 + Math.floor((n - 601) / 30) : n <= 1300 ? 36 + Math.floor((n - 1201) / 20) : n <= 1700 ? 41 + Math.floor((n - 1301) / 40) : 51 + Math.floor((n - 1701) / 30);
+const VERSION = '1.3.0';
 
 /* ===== 뜻 분석 ===== */
 const stripParen = s => s.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
@@ -37,7 +37,7 @@ const W = WORD_DATA.trim().split('\n').map(line => {
   const groups = ko.split(' / ').map(g => {
     const m = g.match(/^(동|명|형|부|전|접)\s+(.*)$/);
     const body = m ? m[2] : g;
-    return { pos: m ? m[1] : '', senses: body.split(/\s*\d+\.\s*/).map(s => s.trim()).filter(Boolean) };
+    return { pos: m ? m[1] : (/\s/.test(en) ? '숙' : ''), senses: body.split(/\s*\d+\.\s*/).map(s => s.trim()).filter(Boolean) };
   });
   const ans = new Set(), stems = new Set(), pieces = [];
   groups.forEach(g => g.senses.forEach(s => s.split(',').forEach(p => {
@@ -46,15 +46,19 @@ const W = WORD_DATA.trim().split('\n').map(line => {
       const n = norm(x); if (!n) return;
       ans.add(n); pieces.push(x.trim());
       // "~을 경유해서" → "경유해서"도 정답
+      // 숙어 "A에게서 B를 빼앗다" → "빼앗다"도 정답
+      if (/(^|\s)[AB](에게서|에게|를|을|와|과|의|보다|에|로|이|가)?\s/.test(x)) { const n3 = norm(x.replace(/(^|\s)[AB](에게서|에게|를|을|와|과|의|보다|에|로|이|가)?(?=\s)/g, ' ')); if (n3.length >= 2) ans.add(n3); }
       if (/^~/.test(x.trim())) { const n2 = norm(x.trim().replace(/^~\s*(을|를|이|가|에게|에|의|와|과|으로|로)?\s*/, '')); if (n2.length >= 2) ans.add(n2); }
       const st = n.replace(/(하다|되다|시키다|적인|의|한)$/, '');
       if (st.length >= 2 && st !== n) stems.add(st);
     });
   })));
-  const say = groups.map(g => g.senses.map(s => stripParen(s).replace(/\[[^\]]*\]/g, '').replace(/~\s*/g, '').trim()).join(', ')).join('. ');
+  const say = groups.map(g => g.senses.map(s => stripParen(s).replace(/\[[^\]]*\]/g, '').replace(/~\s*(을|를|이|가|에게서|에게|에서|에|의|와|과|으로|로)?\s*/g, '').trim()).join(', ')).join('. ');
   const short = stripParen(groups[0].senses[0].split(',')[0]).replace(/\[[^\]]*\]/g, '').trim();
   const n = +id;
-  return { id, n, en, ko, day: dayOf(n), guess: flag === '*', groups, pos: groups.map(g => g.pos), ans, stems, pieces, say, short, nsense: groups.reduce((a, g) => a + g.senses.length, 0) };
+  // "ironic(al)" → 읽기는 ironic, 정답은 ironic · ironical 모두
+  const spk = en.replace(/\(([a-z]+)\)$/i, ''), alts = [...new Set([en, spk, en.replace(/[()]/g, '')].map(s => s.toLowerCase()))];
+  return { id, n, en, ko, day: dayOf(n), guess: flag === '*', spk, alts, idiom: /\s/.test(en), groups, pos: groups.map(g => g.pos), ans, stems, pieces, say, short, nsense: groups.reduce((a, g) => a + g.senses.length, 0) };
 });
 const MAP = Object.fromEntries(W.map(w => [w.id, w]));
 const BYEN = Object.fromEntries(W.map(w => [w.en, w]));
@@ -105,7 +109,17 @@ const CONF = [
   ['jealous', 'zealous'], ['competition', 'competence', 'competent'], ['observance', 'observation'], ['disability', 'inability'], ['tempt', 'contempt'],
   ['carve', 'curve'], ['memorable', 'memorial'], ['professor', 'profession', 'profess'], ['physicist', 'physician'], ['occupation', 'occupant', 'occupy'],
   ['conscious', 'conscience'], ['intelligent', 'intellectual'], ['emit', 'omit'], ['attribute', 'contribute'], ['imminent', 'eminent', 'prominent'],
-  ['literal', 'literate', 'literary', 'illiterate'], ['numeral', 'numerous'], ['commit', 'commitment', 'commission'], ['contract', 'contact', 'contrast']
+  ['literal', 'literate', 'literary', 'illiterate'], ['numeral', 'numerous'], ['commit', 'commitment', 'commission'], ['contract', 'contact', 'contrast'],
+  ['vein', 'artery'], ['chronic', 'acute'], ['deficit', 'surplus'], ['astronomer', 'astronaut'], ['solar', 'lunar'], ['molecule', 'atom'], ['comet', 'meteorite', 'satellite'],
+  ['physics', 'physiology', 'physicist', 'physician'], ['naughty', 'nasty'], ['reap', 'ripe'], ['barn', 'barren'], ['legalize', 'legislate'], ['erode', 'erupt'],
+  ['anthropology', 'archaeology'], ['linguistics', 'sociolinguistics'], ['intimate', 'intimidating'], ['vain', 'vein'], ['decent', 'descendant'],
+  ['succeed in', 'succeed to'], ['deal in', 'deal with'], ['interfere in', 'interfere with'], ['result in', 'result from'], ['consist of', 'consist in'],
+  ['wait for', 'wait on'], ['compare A to B', 'compare A with B'], ['be familiar with', 'be familiar to'], ['be possessed by', 'be possessed of'],
+  ['be concerned about', 'be concerned with'], ['may well', 'may as well'], ['subject to', 'be subject to'], ['in charge of', 'on charges of'],
+  ['take place', 'take the place of'], ['provide for', 'provide A with B'], ['look after', 'look up to', 'look down on', 'look into'],
+  ['turn down', 'turn up', 'turn in', 'turn out'], ['give in', 'give off', 'give out', 'give away'], ['break out', 'break down', 'break into', 'break up'],
+  ['carry out', 'carry on', 'carry off', 'carry away'], ['come across', 'come up with', 'come down with', 'come by'], ['put off', 'put out', 'put away', 'put down'],
+  ['take off', 'take on', 'take after', 'take over'], ['get over', 'get by', 'get rid of', 'get away with'], ['set up', 'set off', 'set about', 'set out']
 ].map(g => g.map(e => BYEN[e]).filter(Boolean)).filter(g => g.length > 1);
 
 /* ===== 날짜 ===== */
@@ -233,8 +247,8 @@ function checkKo(w, input) {
 function checkEn(w, input) {
   const a = String(input).trim().toLowerCase().replace(/\s+/g, ' ');
   if (!a) return { ok: false };
-  if (a === w.en) return { ok: true };
-  if (S.set.typo && w.en.length >= 5 && lev(a, w.en) === 1) return { ok: true, note: '오타 1글자 인정 (정확한 철자: ' + w.en + ')' };
+  if (w.alts.includes(a)) return { ok: true };
+  if (S.set.typo && w.en.length >= 5 && w.alts.some(x => lev(a, x) === 1)) return { ok: true, note: '오타 1글자 인정 (정확한 철자: ' + w.en + ')' };
   return { ok: false };
 }
 
@@ -290,9 +304,9 @@ const Speech = {
     });
   }
 };
-const sayEn = w => Speech.say([{ t: w.en, l: 'en' }]);
+const sayEn = w => Speech.say([{ t: w.spk, l: 'en' }]);
 const sayKo = w => Speech.say([{ t: w.say, l: 'ko' }]);
-const saySpell = w => Speech.say([{ t: w.en, l: 'en' }, { t: w.en.toUpperCase().split('').join('. '), l: 'en' }], { rate: Math.min(S.set.rate, .9) });
+const saySpell = w => Speech.say([{ t: w.spk, l: 'en' }, { t: w.spk.toUpperCase().split('').join('. '), l: 'en' }], { rate: Math.min(S.set.rate, .9) });
 
 /* ===== 효과음 / 진동 / 화면 켜짐 ===== */
 const Sfx = {
