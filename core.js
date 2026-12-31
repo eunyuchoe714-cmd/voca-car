@@ -14,7 +14,7 @@ const DAYS = Array.from({ length: 59 }, (_, i) => i + 2); // DAY 02 ~ DAY 60
 const DAY_GROUPS = [[2, 10], [11, 20], [21, 30], [31, 40], [41, 50], [51, 60]];
 // DAY 01~15: 40개씩(~0600) · 16~35: 30개씩(~1200) · 36~40: 20개씩(~1300) · 41~50: 40개씩(~1700) · 51~60 숙어: 30개씩(~2000)
 const dayOf = n => n <= 600 ? Math.floor((n - 1) / 40) + 1 : n <= 1200 ? 16 + Math.floor((n - 601) / 30) : n <= 1300 ? 36 + Math.floor((n - 1201) / 20) : n <= 1700 ? 41 + Math.floor((n - 1301) / 40) : 51 + Math.floor((n - 1701) / 30);
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 
 /* ===== 뜻 분석 ===== */
 const stripParen = s => s.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
@@ -138,7 +138,7 @@ function fresh() {
     v: 1, updated: 0, w: {}, log: {}, tests: [], best: {}, set: { ...DEF_SET },
     scope: { mode: 'day', days: [2], from: 41, to: 80, filter: 'all' }, presets: [],
     tcfg: { dir: 'ek', fmt: 'mc', num: 20, order: 'rand', time: 0 },
-    lcfg: { order: 'ek', rep: 1, gap: 1.5, spell: false, shuf: false, loop: true, sleep: 0, showM: true },
+    lcfg: { order: 'ek', rep: 1, gap: 1.5, spell: false, shuf: false, loop: true, sleep: 0, showM: true, voice: 'file' },
     ccfg: { front: 'en', order: 'rand', auto: 0, after: true },
     xp: 0, badges: {}, rec: { combo: 0, speed: 0, surv: 0, match: 0, listen: 0, grads: 0 }, last: null, sess: null, csess: null, lsess: null, onb: 0, created: Date.now(), dn: null, ideas: []
   };

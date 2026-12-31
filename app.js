@@ -120,7 +120,7 @@ function ask(msg, o = {}) {
 function cleanup(next) {
   clearTimeout(TM.q); clearTimeout(TM.n); TM.card.forEach(clearTimeout); TM.card = []; clearTimeout(TM.mini);
   if (V.scr === 'quiz' && next !== 'quiz') { clearInterval(TM.sp); }
-  if (V.scr === 'player' && next !== 'player' && L) { L.playing = false; L.run++; }
+  if (V.scr === 'player' && next !== 'player' && L) { L.playing = false; L.run++; AP.stop(); }
   if (V.scr === 'match' && next !== 'match') clearInterval(TM.match);
   Speech.stop();
   if (!FOCUS.has(next)) Wake.off();
@@ -752,6 +752,8 @@ SCR.listen = () => {
   const n = scopeList().length;
   return `${resumeBox(['listen'])}${scopeCard()}
   <div class="card">
+    ${field('음성', segBtns('lcfg.voice', [['file', '음성 파일'], ['auto', '자동'], ['device', '기기 음성']]))}
+    <p class="note" style="margin:-4px 0 10px">${{ file: '화면이 꺼지거나 다른 앱을 써도 계속 들려요. 잠금 화면에서 재생·다음 버튼도 돼요.', auto: '화면이 켜져 있으면 기기 음성, 화면이 꺼지면 음성 파일로 이어서 읽어요.', device: '더 자연스러운 기기 음성이에요. 대신 화면을 켜 두어야 해요.' }[S.lcfg.voice || 'file']}</p>
     ${field('읽는 순서', segBtns('lcfg.order', [['ek', '영어 → 뜻'], ['ke', '뜻 → 영어'], ['en', '영어만']]))}
     ${field('한 단어 반복', segBtns('lcfg.rep', [[1, '1번'], [2, '2번'], [3, '3번']]))}
     ${field('단어 사이 간격', segBtns('lcfg.gap', [[0.8, '짧게'], [1.5, '보통'], [2.5, '길게'], [4, '아주 길게']]))}
@@ -765,10 +767,12 @@ SCR.listen = () => {
     ${doneN('startListen') ? `<p class="note" style="margin-top:6px;text-align:center">${doneTag('startListen')} 들었어요</p>` : ''}
     ${!Speech.available() ? '<p class="note" style="margin-top:8px">이 기기에서 음성을 쓸 수 없어요. 글자만 넘어가요. 설정에서 음성 엔진을 바꿔 보세요.</p>' : ''}
   </div>
-  <p class="note" style="margin-top:10px">운전 중에는 화면을 조작하지 마세요. 시작해 두고 소리로만 들어요. 화면이 꺼지면 소리가 멈출 수 있어서 듣는 동안 화면 켜짐 유지를 시도해요.</p>`;
+  ${AP.ok !== false ? `<div class="card" style="margin-top:10px"><h3>인터넷 없이 백그라운드로 듣기</h3><p class="mut sm" style="margin:4px 0 10px">들은 단어의 음성은 저절로 저장돼요. 지금 범위(${n}단어, 약 ${Math.max(1, Math.round(n * 13 / 1024))}MB)를 미리 받아 두면 터널이나 데이터가 없을 때도 이어서 들려요.</p><button class="btn wide" data-a="audioGet" ${n ? '' : 'disabled'}>${ic('save')} 이 범위 음성 미리 받기</button></div>` : ''}
+  <p class="note" style="margin-top:10px">운전 중에는 화면을 조작하지 마세요. 시작해 두고 소리로만 들어요. '음성 파일'로 들으면 화면을 꺼도 계속 나와요.</p>`;
 };
 function startListen(words, label) {
   if (!words.length) { toast('이 범위에 단어가 없어요.'); return; }
+  AP.unlock();
   let ids = words.map(w => w.id).sort();
   if (S.lcfg.shuf) ids = shuffle(ids);
   L = { ids, i: 0, playing: true, run: 0, count: 0, durs: [], show: false, label: label || scopeLabel(), sleepAt: S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0 };
@@ -798,8 +802,8 @@ async function lloop() {
   if (!L) return;
   const my = ++L.run;
   while (L && L.playing && my === L.run) {
-    if (L.sleepAt && Date.now() >= L.sleepAt) { L.playing = false; Speech.stop(); toast('타이머가 끝나 듣기를 멈췄어요'); if (V.scr === 'player') render(); Wake.off(); break; }
-    const w = MAP[L.ids[L.i]]; L.show = false; if (V.scr === 'player') render();
+    if (L.sleepAt && Date.now() >= L.sleepAt) { L.playing = false; Speech.stop(); AP.stop(); toast('타이머가 끝나 듣기를 멈췄어요'); if (V.scr === 'player') render(); Wake.off(); break; }
+    const w = MAP[L.ids[L.i]]; L.show = false; AP.meta(w); if (V.scr === 'player') render();
     const t0 = Date.now();
     const ok = await lplay(w, my);
     if (!ok || !L || my !== L.run) return;
@@ -809,20 +813,121 @@ async function lloop() {
     L.i++;
     if (L.i >= L.ids.length) {
       if (S.lcfg.loop) { L.i = 0; if (S.lcfg.shuf) L.ids = shuffle(L.ids); }
-      else { L.i = L.ids.length - 1; L.playing = false; L.done = true; saveLSess(); toast('끝까지 다 들었어요'); if (V.scr === 'player') render(); Wake.off(); break; }
+      else { L.i = L.ids.length - 1; L.playing = false; L.done = true; saveLSess(); AP.stop(); toast('끝까지 다 들었어요'); if (V.scr === 'player') render(); Wake.off(); break; }
     }
     saveLSess();
   }
 }
+/* ----- 백그라운드 듣기: 미리 만든 음성 파일(a/en, a/ko, a/sp)을 <audio>로 재생 -----
+   기기 음성(speechSynthesis)은 화면이 꺼지면 멈추지만, 오디오 파일 재생은 백그라운드에서도 이어진다. */
+const AP = {
+  el: null, ok: location.protocol === 'file:' ? false : null, wait: null, cache: null, url: null, speaking: false,
+  get a() {
+    if (!this.el) { const a = this.el = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); a.setAttribute('webkit-playsinline', ''); }
+    return this.el;
+  },
+  // 파일 재생을 쓸지: 설정이 '음성 파일'이거나, '자동'인데 화면이 꺼졌거나 기기 음성이 없을 때
+  useFile() {
+    if (this.ok === false) return false;
+    const v = S.lcfg.voice || 'file';
+    if (v === 'file') return true;
+    if (v === 'device') return false;
+    return document.visibilityState === 'hidden' || Speech.engine() !== 'device';
+  },
+  // 버튼을 누른 그 순간에 한 번 재생해 둬야 iPhone이 이후 재생(백그라운드 포함)을 허락한다
+  unlock() {
+    if (this.ok === false) return;
+    const a = this.a; try { a.loop = true; a.src = SIL; a.play().catch(() => { }); } catch (e) { }
+  },
+  async blob(path) {
+    try {
+      this.cache = this.cache || await caches.open(AUD_CACHE);
+      let r = await this.cache.match(path);
+      if (!r) {
+        r = await fetch(path);
+        if (r.status === 404) { this.ok = false; return null; }
+        if (!r.ok) return null;
+        try { await this.cache.put(path, r.clone()); } catch (e) { }
+      }
+      return URL.createObjectURL(await r.blob());
+    } catch (e) {
+      try { const r = await fetch(path); if (r.status === 404) this.ok = false; return r.ok ? URL.createObjectURL(await r.blob()) : null; } catch (e2) { if (navigator.onLine) this.ok = false; return null; }
+    }
+  },
+  // 'ok' 끝까지 재생 · 'stop' 중간에 멈춤 · 'fail' 파일 없음(→ 기기 음성으로 대신)
+  async play(path) {
+    this.abort();
+    const tk = {}; this.cur = tk;
+    const url = path.startsWith('data:') ? path : await this.blob(path);
+    if (this.cur !== tk) { if (url) URL.revokeObjectURL(url); return 'stop'; }
+    if (!url) return 'fail';
+    const a = this.a;
+    if (this.url) URL.revokeObjectURL(this.url); this.url = url.startsWith('blob:') ? url : null;
+    return new Promise(res => {
+      const done = v => { if (this.wait !== fin) return; this.wait = null; a.onended = a.onerror = null; res(v); };
+      const fin = done; this.wait = fin;
+      a.onended = () => done('ok'); a.onerror = () => done('fail');
+      a.loop = false; a.src = url;
+      try { a.playbackRate = S.set.rate; a.defaultPlaybackRate = S.set.rate; } catch (e) { }
+      a.play().catch(() => done('fail'));
+    });
+  },
+  abort() { this.cur = null; const w = this.wait; if (w) w('stop'); },
+  // 무음 파일을 반복해서 간격을 만든다 (백그라운드에서는 setTimeout이 늦게 돌 수 있어서)
+  async gap(sec) {
+    for (let k = Math.max(1, Math.round(sec / .5)); k > 0; k--) { const r = await this.play(SIL); if (r !== 'ok') return r !== 'stop'; }
+    return true;
+  },
+  // 기기 음성으로 읽는 동안에도 무음을 틀어 두어 오디오 세션과 잠금 화면 조작을 유지
+  keep() { if (this.ok === false || !this.el || this.wait) return; const a = this.a; if (!a.paused && a.loop) return; try { a.loop = true; a.src = SIL; a.play().catch(() => { }); } catch (e) { } },
+  stop() { this.abort(); try { this.el && this.el.pause(); } catch (e) { } this.state('paused'); },
+  meta(w) {
+    if (!('mediaSession' in navigator)) return;
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: w.en, artist: w.short, album: '차에서 단어 · ' + (L ? L.label : ''), artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch (e) { }
+    this.state('playing');
+  },
+  state(s) { try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = s; } catch (e) { } }
+};
+const AUD_CACHE = 'vocaudio-1';
+const SIL = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAAFgAABTQALCwsLDc3Nzc3QUFBQUtLS0tLVVVVVV9fX19faWlpaXNzc3NzfX19fYeHh4eHkZGRkZubm5ubpaWlpaWvr6+vubm5ubnDw8PDzc3Nzc3X19fX4eHh4eHr6+vr9fX19fX/////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQELwAAAAAAAAU0bbRwgwAAAAAAAAAAAAAAAAD/8yDEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVV//MixCcAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVX/8yDETwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVV//MgxHYAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVf/zIMSdAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVX/8yLExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVf/zIMTYAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVX/8yDE2AAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVV//MgxNgAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVf/zIsTXAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVV//MgxNgAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVf/zIMTYAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVX/8yDE2AAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVV//MixNcAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVX/8yDE2AAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVV//MgxNgAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVf/zIMTYAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/8yLE1wAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zIMTYAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/8yDE2AAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MgxNgAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zIsTXAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV'; // 0.5초 무음
+if ('mediaSession' in navigator) {
+  const h = (k, f) => { try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { } };
+  h('play', () => { if (L && !L.playing) lpp(); }); h('pause', () => { if (L && L.playing) lpp(); });
+  h('nexttrack', () => lmove(1)); h('previoustrack', () => lmove(-1));
+}
+// '자동'일 때 기기 음성으로 읽던 중 화면이 꺼지면 같은 단어부터 음성 파일로 이어서
+document.addEventListener('visibilitychange', () => {
+  if (!L || !L.playing || document.visibilityState !== 'hidden' || !AP.speaking || !AP.useFile()) return;
+  L.run++; Speech.stop(); AP.speaking = false; lloop();
+});
+// 범위의 음성 파일을 미리 받아 두기 (인터넷 없을 때도 백그라운드 듣기)
+async function audioPrefetch(btn) {
+  const ids = scopeList().map(w => w.id), paths = [...'abcdefghijklmnopqrstuvwxyz'.split('').map(c => `a/sp/${c}.mp3`), ...ids.flatMap(id => [`a/en/${id}.mp3`, `a/ko/${id}.mp3`])];
+  let c; try { c = await caches.open(AUD_CACHE); } catch (e) { toast('이 브라우저에서는 미리 받기를 쓸 수 없어요'); return; }
+  let done = 0, fail = 0, i = 0; const lab = () => { if (btn) btn.textContent = `받는 중… ${Math.round(done / paths.length * 100)}%`; };
+  if (btn) btn.disabled = true; lab();
+  const worker = async () => { while (i < paths.length) { const p = paths[i++]; try { if (!(await c.match(p))) { const r = await fetch(p); if (r.ok) await c.put(p, r); else fail++; } } catch (e) { fail++; } done++; if (done % 20 === 0) lab(); } };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  if (btn) { btn.disabled = false; btn.textContent = fail ? `다시 받기 (${fail}개 실패)` : '받아 두었어요 ✓'; }
+  toast(fail ? `${fail}개를 못 받았어요. 인터넷을 확인하고 다시 눌러 주세요.` : `${ids.length}단어 음성을 받아 두었어요. 이제 인터넷 없이도 백그라운드로 들을 수 있어요.`);
+}
 async function lplay(w, my) {
   const c = S.lcfg, alive = () => L && my === L.run && L.playing;
+  // 파일로 재생, 실패하면(파일 없음·인터넷 없음) 기기 음성으로 대신
+  const clip = async (path, parts, o) => {
+    if (AP.useFile()) { AP.speaking = false; const r = await AP.play(path); if (r === 'ok') return alive(); if (r === 'stop' || !alive()) return false; }
+    AP.speaking = true; AP.keep(); const ok = await Speech.say(parts, o); AP.speaking = false; return ok && alive();
+  };
   const en = async () => {
-    if (!await Speech.say([{ t: w.spk, l: 'en' }]) || !alive()) return false;
-    if (c.spell) { if (!await Speech.say([{ t: w.spk.toUpperCase().split('').join('. '), l: 'en' }], { rate: Math.min(S.set.rate, .9) }) || !alive()) return false; }
+    if (!await clip(`a/en/${w.id}.mp3`, [{ t: w.spk, l: 'en' }])) return false;
+    if (c.spell) {
+      if (AP.useFile()) { for (const ch of w.spk.toLowerCase().replace(/[^a-z]/g, '')) { if (!await clip(`a/sp/${ch}.mp3`, [{ t: ch.toUpperCase(), l: 'en' }])) return false; } }
+      else if (!await clip('', [{ t: w.spk.toUpperCase().split('').join('. '), l: 'en' }], { rate: Math.min(S.set.rate, .9) })) return false;
+    }
     return true;
   };
-  const ko = async () => { L.show = true; $('#pm')?.classList.remove('mask'); return (await Speech.say([{ t: w.say, l: 'ko' }])) && alive(); };
-  const gap = async () => { await sleep(c.gap * 1000); return alive(); };
+  const ko = async () => { L.show = true; $('#pm')?.classList.remove('mask'); return clip(`a/ko/${w.id}.mp3`, [{ t: w.say, l: 'ko' }]); };
+  const gap = async () => { if (AP.useFile()) return (await AP.gap(c.gap)) && alive(); AP.keep(); await sleep(c.gap * 1000); return alive(); };
   for (let r = 0; r < c.rep; r++) {
     if (c.order === 'ek') { if (!await en() || !await gap() || !await ko()) return false; }
     else if (c.order === 'ke') { if (!await ko() || !await gap() || !await en()) return false; }
@@ -831,8 +936,8 @@ async function lplay(w, my) {
   }
   return true;
 }
-function lpp() { if (!L) return; if (L.playing) { L.playing = false; L.run++; Speech.stop(); Wake.off(); render(); } else { L.playing = true; if (L.sleepAt && Date.now() >= L.sleepAt) L.sleepAt = S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0; Wake.on(); lloop(); } }
-function lmove(d) { if (!L) return; Speech.stop(); L.run++; L.i = (L.i + d + L.ids.length) % L.ids.length; L.show = false; L.done = false; saveLSess(); if (L.playing) lloop(); else render(); }
+function lpp() { if (!L) return; if (L.playing) { L.playing = false; L.run++; Speech.stop(); AP.stop(); Wake.off(); render(); } else { AP.unlock(); L.playing = true; if (L.sleepAt && Date.now() >= L.sleepAt) L.sleepAt = S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0; Wake.on(); lloop(); } }
+function lmove(d) { if (!L) return; Speech.stop(); AP.abort(); L.run++; L.i = (L.i + d + L.ids.length) % L.ids.length; L.show = false; L.done = false; saveLSess(); if (L.playing) lloop(); else render(); }
 setInterval(() => { const e = $('#slp'); if (e && L?.sleepAt) e.textContent = mmss(Math.max(0, L.sleepAt - Date.now())); }, 1000);
 
 /* ----- 짝 맞추기 ----- */
@@ -1111,7 +1216,7 @@ const ACT = {
   resume: () => { T = S.sess; if (!T) return; T.qs.forEach(q => delete q.dl); T.fb = null; T.tu = []; T.spoke = -1; if (T.ans[T.i]) T.i++; if (T.i >= T.qs.length) { finish(); return; } go('quiz'); },
   resumeCard: () => { const c = S.csess; if (!c) return; C = { ...c, flip: false, spoke: -1, noAuto: false }; delete C.t; markDone('startCards'); go('card'); },
   dropCSess: async () => { if (await ask('보던 카드를 버릴까요?', { ok: '버리기', danger: true })) { S.csess = null; save(); rerender(); } },
-  resumeListen: () => { const s = S.lsess; if (!s) return; L = { ids: s.ids.filter(id => MAP[id]), i: Math.min(s.i, s.ids.length - 1), playing: true, run: 0, count: 0, durs: [], show: false, label: s.label, sleepAt: S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0 }; markDone('startListen'); go('player'); lloop(); },
+  resumeListen: () => { const s = S.lsess; if (!s) return; AP.unlock(); L = { ids: s.ids.filter(id => MAP[id]), i: Math.min(s.i, s.ids.length - 1), playing: true, run: 0, count: 0, durs: [], show: false, label: s.label, sleepAt: S.lcfg.sleep ? Date.now() + S.lcfg.sleep * 60000 : 0 }; markDone('startListen'); go('player'); lloop(); },
   dropLSess: async () => { if (await ask('듣던 위치를 버릴까요?', { ok: '버리기', danger: true })) { S.lsess = null; save(); rerender(); } },
   dropSess: async () => { if (await ask('풀던 시험을 버릴까요?', { ok: '버리기', danger: true })) { S.sess = null; save(); rerender(); } },
   continue: () => {
@@ -1134,6 +1239,7 @@ const ACT = {
   // 듣기
   startListen: () => startListen(scopeList()),
   lpp: () => lpp(), lnext: () => lmove(1), lprev: () => lmove(-1),
+  audioGet: (x, el) => audioPrefetch(el),
   lrate: (x) => { S.set.rate = Math.round(Math.min(1.5, Math.max(.6, S.set.rate + (+x) * .1)) * 10) / 10; save(); render(); },
   // 설정
   testVoice: (x, t) => speakBtn(t, Speech.say([{ t: 'Practice makes perfect.', l: 'en' }, { t: '연습하면 완벽해져요.', l: 'ko' }])),
